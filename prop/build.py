@@ -1,4 +1,4 @@
-"""Build an unsigned test14 APK from the pinned upstream Android release."""
+"""Build an unsigned RG DDS APK from the pinned upstream Android release."""
 import argparse
 import shutil
 import subprocess
@@ -14,13 +14,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('stock', 'ndk', 'tools', 'android-jar', 'out'):
         p.add_argument('--'+name, required=True, type=lambda v: Path(v).resolve())
+    p.add_argument('--handheld', action='store_true', help='test18 adaptive stage camera')
     a = p.parse_args()
     if a.out.exists():
         p.error('Output already exists. Choose an unused path.')
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='prop-') as tmp:
         root = Path(tmp)
-        run(sys.executable, '-B', here/'stage14.py', a.stock, a.ndk, cwd=root)
+        run(sys.executable, '-B', here/'stage14.py', a.stock, a.ndk, *(['--handheld'] if a.handheld else []), cwd=root)
         work = root/'dds14'
         def tool(*args):
             run(*args, cwd=work)
@@ -29,7 +30,7 @@ def main():
         tool(aapt, 'compile', '--dir', 'res', '-o', 'compiled.zip')
         tool(aapt, 'link', '-I', a.android_jar, '--manifest', 'manifest.xml',
              '--min-sdk-version', '28', '--target-sdk-version', '34',
-             '--version-code', '28', '--version-name', '0.5.0-dds14',
+             '--version-code', '28', '--version-name', '0.5.0-dds18' if a.handheld else '0.5.0-dds14',
              '--rename-manifest-package', 'com.wither.nsmbw.rgdds',
              '--java', 'gen', '-o', 'app.apk', 'compiled.zip')
         sources = sorted(f.relative_to(work).as_posix() for d in ('java','gen')

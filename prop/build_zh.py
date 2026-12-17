@@ -8,6 +8,7 @@ import argparse
 parser=argparse.ArgumentParser(description='Build a local E1 import from two extracted discs')
 parser.add_argument('e1',type=Path)
 parser.add_argument('translated',type=Path)
+parser.add_argument('--handheld',action='store_true',help='Enlarge stage, map and menu layouts for RG DDS')
 args=parser.parse_args()
 e1=args.e1.resolve()
 us=e1/'files/US/EngUS'
@@ -121,6 +122,15 @@ with zipfile.ZipFile(z,'x',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
   for f in sorted((e1/base).rglob('*')):
    if not f.is_file():continue
    rel=f.relative_to(e1)
+   if args.handheld and rel.as_posix()=='files/Layout/gameScene/gameScene.arc':
+    from handheld_hud import handheld_hud
+    archive.writestr(rel.as_posix(),handheld_hud(f.read_bytes()))
+    continue
+   if args.handheld:
+    from handheld_ui import PATHS, enlarge_layout
+    if rel.as_posix() in PATHS:
+     archive.writestr(rel.as_posix(),enlarge_layout(PATHS[rel.as_posix()],f.read_bytes()))
+     continue
    replacement=Path('overlay')/rel
    archive.write(replacement if replacement.is_file() and dest in replacement.parents else f,rel.as_posix())
 with zipfile.ZipFile(z) as archive:

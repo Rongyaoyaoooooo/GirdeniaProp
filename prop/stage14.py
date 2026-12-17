@@ -117,7 +117,14 @@ dump(md.disasm(bytes(b[q:q+12]),q))
 
 cut=0x750a3b0
 labels=dict(retPll=0x1ba16b8,retPad=0x1b688bc,retSensor=0x1b69154,retMerge=0x1b6916c,retKeyboard=0x1b68ca8,retTouch=0x1b68e4c,retPublish=0x1b68ed4,retA=0x407cc08,retB=0x407cc2c,retShake=0x407cd64,success=0x407d1f8,digital=0x7ec36c8)
-subprocess.run([ndk/'clang.exe','--target=aarch64-linux-android28','-c',here/'direct14.s','-o','direct14.o'],check=True)
+asm_path=here/'direct14.s'
+handheld='--handheld' in sys.argv[3:]
+if handheld:
+    labels['tryRead']=0x1ac1d28
+    labels['retZoom']=0x65ecb50
+    asm_path=Path('combined.s')
+    asm_path.write_bytes((here/'direct14.s').read_bytes()+bytes([10])+(here/'handheld.s').read_bytes())
+subprocess.run([ndk/'clang.exe','--target=aarch64-linux-android28','-c',asm_path,'-o','direct14.o'],check=True)
 subprocess.run([ndk/'ld.lld.exe','-Ttext='+hex(cut),'-e','padIntent','direct14.o','-o','direct14.elf']+['--defsym='+k+'='+hex(v) for k,v in labels.items()],check=True)
 obj=ELFFile(io.BytesIO(Path('direct14.elf').read_bytes()))
 extra=obj.get_section_by_name('.text')
@@ -136,6 +143,8 @@ hook(0x407cc04,'680a080b','channelA')
 hook(0x407cc28,'680a080b','channelB')
 hook(0x1ba1688,'e9e701b2','recover')
 hook(0x407cd60,'48e30011','shake')
+if handheld:
+    hook(0x65ecb4c,'687e40b9','handheld')
 dump(md.disasm(extra.data(),cut))
 # Expand file between RX and RELRO without moving any existing virtual address.
 h=elf.header
@@ -148,7 +157,7 @@ for i,seg in enumerate(elf.iter_segments()):
   qword(pos+32,cut+extra['sh_size']);qword(pos+40,cut+extra['sh_size'])
  if i==3:
   assert seg['p_flags']==6 and seg['p_vaddr']+seg['p_memsz']==labels['digital']
-  qword(pos+40,seg['p_memsz']+16)
+  qword(pos+40,seg['p_memsz']+(24 if handheld else 16))
 for i,sec in enumerate(elf.iter_sections()):
  if sec['sh_offset']>=cut:qword(h.e_shoff+i*h.e_shentsize+24,sec['sh_offset']+0x4000)
 qword(40,h.e_shoff+0x4000)
