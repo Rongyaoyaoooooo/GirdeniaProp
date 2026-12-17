@@ -423,6 +423,12 @@ public class GameActivity extends SDLActivity
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
+            // RG DDS: dispatch physical controls without batching them for UI redraw.
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                getWindow().getDecorView().requestUnbufferedDispatch(
+                    android.view.InputDevice.SOURCE_CLASS_JOYSTICK |
+                    android.view.InputDevice.SOURCE_CLASS_BUTTON);
+            }
             hideSystemBars();
         } else if (touch != null) {
             touch.release();  // a dialog or the shade took the screen: let go of every button

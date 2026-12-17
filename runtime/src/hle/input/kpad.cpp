@@ -3,16 +3,38 @@
 #include "host_suspend.h"
 #include "hle/gameplay_options.h"
 #include "frame_input.h"
+#include "det_clock.h"
 #include "hle_stubs.h"
 #include "input_bindings.h"
 #include "memory.h"
 #include "wii_remote_input.h"
+#include "virtual_remote.h"
 #include "bt_passthrough.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+
+// E1 dGameKeyCore_c::setShakeY. Digital spin uses the normal success
+// state (0x800B6378), after the demo override and cooldown checks.
+extern "C" void func_800B6250(CpuContext* ctx);
+extern "C" void DDS_SetShakeY_800b6250(CpuContext* ctx) {
+#if defined(__ANDROID__)
+    const uint32_t core = ctx->gpr[3];
+    const uint32_t port = Memory::Read32(core + 4);
+    if (VirtualRemote::DigitalShake(port) && !BtPassthrough::Active() &&
+        !DetClock::Enabled() && !Memory::Read32(0x803741D0u + port * 4) &&
+        !Memory::Read8(core + 0x92)) {
+        Memory::Write8(core + 0x92, 5);
+        Memory::Write8(core + 0x90, 0);
+        Memory::Write8(core + 0x8C, 1);
+        return;
+    }
+#endif
+    func_800B6250(ctx);
+}
+REGISTER_NATIVE_FUNCTION_AS(0x800B6250, DDS_SetShakeY_800b6250, "DDS_SetShakeY_800b6250");
 
 // KPAD HLE fed by a real Bluetooth Wii Remote. The game calls KPADRead once per
 // frame with room for 16 KPADStatus entries and only looks at entry 0; with a

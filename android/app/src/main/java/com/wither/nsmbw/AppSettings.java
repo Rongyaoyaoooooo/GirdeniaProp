@@ -11,6 +11,7 @@ final class AppSettings {
     static final int ASPECT_4_3 = 0;
     static final int ASPECT_16_9 = 1;
     static final int ASPECT_FILL = 2;
+    static final int ASPECT_5_3 = 4;
 
     /** GPU driver workarounds: picked from the phone's GPU, or forced (AuroraGpuCompat). */
     static final int GPU_COMPAT_AUTO = 0;
@@ -38,10 +39,10 @@ final class AppSettings {
         return context.getSharedPreferences(FILE, Context.MODE_MULTI_PROCESS);
     }
 
-    int aspectMode() { return prefs().getInt("aspect_mode", ASPECT_FILL); }
+    int aspectMode() { return prefs().getInt("aspect_mode", ASPECT_5_3); }
     void setAspectMode(int mode) { prefs().edit().putInt("aspect_mode", mode).commit(); }
 
-    float resolutionScale() { return prefs().getFloat("resolution_scale", 1f); }
+    float resolutionScale() { return prefs().getFloat("resolution_scale", 0f); }
     void setResolutionScale(float scale) { prefs().edit().putFloat("resolution_scale", scale).commit(); }
 
     int gpuCompat() { return prefs().getInt("gpu_compat", GPU_COMPAT_AUTO); }

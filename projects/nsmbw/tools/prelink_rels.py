@@ -181,7 +181,7 @@ def link(raws, first=IMAGE_BASE[1], expected=IMAGE_BASE, log=print):
     return Linked(mods, mem, base, end, counts)
 
 
-def build(dol_bytes, raws, va=None, canonical=None, log=print):
+def build(dol_bytes, raws, va=None, canonical=None, log=print, *, dds_early_copy=False):
     """Links, applies p1_character.py and wraps the result. va: E1 -> this version's addresses (None
     for E1). canonical: (E1 main.dol bytes, E1 RELs) for p1_character's precondition, needed with va.
     Returns (synthetic REL, patched main.dol, layout)."""
@@ -234,6 +234,21 @@ def build(dol_bytes, raws, va=None, canonical=None, log=print):
 
     stub_base = align_up(end, 0x20)
     p1_stubs = p1_character.apply(patch_rd32, patch_wr32, stub_base, va=va)
+    if dds_early_copy:
+        # E1 AsyncDisplay::beginFrame. GX__CopyDisp drains the FIFO itself.
+        # Tail-call the copy with r3 = display and return to the normal VI wait.
+        if va is not None or patch_rd32(0x802BB68C) != 0x4BF09815 or patch_rd32(0x802BB7AC) != 0x4BFFF725:
+            raise ValueError("DDS early copy requires the E1 AsyncDisplay call sites")
+        stub = stub_base + len(p1_stubs)
+        def branch(src, dst):
+            delta = dst - src
+            if delta % 4 or not -(1 << 25) <= delta < (1 << 25):
+                raise ValueError("DDS copy stub out of branch range")
+            return 0x48000000 | (delta & 0x03FFFFFC)
+        p1_stubs += struct.pack(">II", 0x7FE3FB78, branch(stub + 4, 0x802BAED0))
+        patch_wr32(0x802BB68C, branch(0x802BB68C, stub) | 1)
+        patch_wr32(0x802BB7AC, 0x60000000)
+        log(f"DDS early copy at 0x{stub:08X}")
     mem += bytes(stub_base - end) + p1_stubs
 
     # Synthetic REL: header + section table at the start of the image, sections as absolute ranges.
@@ -299,7 +314,8 @@ def main():
             opts[flag] = argv[at + 1]
             del argv[at:at + 2]
     dry_run = "--dry-run" in argv
-    argv = [a for a in argv if a != "--dry-run"]
+    early_copy = "--dds-early-copy" in argv
+    argv = [a for a in argv if a not in ("--dry-run", "--dds-early-copy")]
     variant_name = opts.get("--variant", "E1")
     repo_parent = Path(__file__).resolve().parents[3].parent
 
@@ -316,7 +332,7 @@ def main():
         va = variants.address_table(variant, opts.get("--map"))
 
     dol_bytes, raws = read_unpacked(game)
-    rel, dol, layout = build(dol_bytes, raws, va, canonical)
+    rel, dol, layout = build(dol_bytes, raws, va, canonical, dds_early_copy=early_copy)
     if va is not None:
         layout["variant"] = variant_name
     out_rel, out_json, out_dol = game / "nsmbw_linked.rel", game / "nsmbw_rel_layout.json", game / "main_patched.dol"

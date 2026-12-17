@@ -53,7 +53,7 @@ constexpr uint32_t kStageViewWidthInt = 0x8042A0E4u;    // mVideo::l_rayoutWidth
 constexpr uint32_t kStageViewWidth = 0x8042A0ECu;       // mVideo::l_rayoutWidthF
 constexpr uint32_t kStageViewHeight = 0x8042A0F0u;      // mVideo::l_rayoutHeightF
 constexpr uint32_t kStageViewAspect = 0x8042A0F4u;      // mVideo::l_rayoutAspect
-constexpr float kStageViewBaseWidth = 408.0f;
+float g_stageViewBaseWidth = 0.0f;  // captured before the first canvas change
 // bgTex_c::drawBuffer (0x80082740) draws 28 / zoom + 2 columns of tiles (.sdata2 f32, read by it
 // alone), a fixed 480 units that fall short of a wider view: grow it in step.
 constexpr uint32_t kTileColumns = 0x8042BEC4u;
@@ -92,7 +92,8 @@ float RenderLines(float renderScale, int32_t aspect) {
     }
     const float w = static_cast<float>(g_surfaceWidth), h = static_cast<float>(g_surfaceHeight);
     const bool fillsSurface = aspect == kAspectFill && SurfaceWiderThan169();
-    const float pictureAspect = aspect == kAspect4x3 ? 4.0f / 3.0f : aspect == kAspect16x10 ? kRatio16x10 : kRatio16x9;
+    const float pictureAspect = aspect == kAspect4x3 ? 4.0f / 3.0f :
+                                aspect == kAspect5x3 ? kRatio5x3 : aspect == kAspect16x10 ? kRatio16x10 : kRatio16x9;
     return fillsSurface ? h : std::min(h, w / pictureAspect);
 }
 
@@ -105,6 +106,16 @@ void ApplyRenderer(const Settings& settings) {
         // A 16:10 picture, with bars only on a screen that isn't: the game draws a narrower view into it.
         AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
         VILockAspectRatio(16, 10);
+    } else if (aspect == kAspect5x3) {
+        // The DDS canvas already targets 5:3. A locked VI aspect applies
+        // analog active-line correction and leaves ~10 px above and below.
+        if (g_surfaceWidth * 3u == g_surfaceHeight * 5u && g_surfaceHeight != 0) {
+            VIUnlockAspectRatio();
+            AuroraSetViewportPolicy(AURORA_VIEWPORT_STRETCH);
+        } else {
+            AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+            VILockAspectRatio(5, 3);
+        }
     } else if (aspect == kAspect16x9 || !SurfaceWiderThan169()) {
         // 16:9, or Fill on a surface no wider than 16:9 (the picture is never squashed).
         VIUnlockAspectRatio();
@@ -128,7 +139,8 @@ void ApplyGameCanvas(int32_t aspect) {
     // 3D: cameras set up for 16:9 are widened to the screen (aurora's projection), the same view
     // height with more to the sides, instead of being stretched across it.
     const bool widened = aspect == kAspectFill && SurfaceWiderThan169();
-    g_wideAspect.store(aspect == kAspect16x10 ? kRatio16x10
+    g_wideAspect.store(aspect == kAspect5x3 ? kRatio5x3
+                       : aspect == kAspect16x10 ? kRatio16x10
                        : widened              ? static_cast<float>(g_surfaceWidth) / static_cast<float>(g_surfaceHeight)
                                               : 0.0f,
                        std::memory_order_relaxed);
@@ -144,12 +156,18 @@ void ApplyGameCanvas(int32_t aspect) {
     }
     const auto width = static_cast<uint16_t>(size >> 16);
     if (g_gameWideWidth == 0) {
+        // Preserve the original level width when switching back to 16:9. The DDS
+        // translation has 408.704 here, while the E1 display code assumes 408.
+        const float original = Memory::ReadFloat32(kStageViewWidthConst);
+        g_stageViewBaseWidth = original >= 407.0f && original <= 409.0f ? original : 408.0f;
         g_gameWideWidth = width;
     }
     uint16_t target = g_gameWideWidth;
     if (aspect == kAspectFill && SurfaceWiderThan169()) {
         const float surfaceAspect = static_cast<float>(g_surfaceWidth) / static_cast<float>(g_surfaceHeight);
         target = static_cast<uint16_t>(std::lround(g_gameWideWidth * surfaceAspect / kRatio16x9));
+    } else if (aspect == kAspect5x3) {
+        target = static_cast<uint16_t>(std::lround(g_gameWideWidth * kRatio5x3 / kRatio16x9));
     } else if (aspect == kAspect16x10) {
         target = static_cast<uint16_t>(std::lround(g_gameWideWidth * kRatio16x10 / kRatio16x9));
     }
@@ -171,9 +189,9 @@ void ApplyGameCanvas(int32_t aspect) {
         Memory::WriteFloat32(squeeze, static_cast<float>(kLayoutBaseWidth) / static_cast<float>(target));
     }
     // The level camera: as wide as the canvas, in the same proportion as the game's own 408 to 832.
-    const float stageWidth = kStageViewBaseWidth * static_cast<float>(target) / static_cast<float>(g_gameWideWidth);
+    const float stageWidth = g_stageViewBaseWidth * static_cast<float>(target) / static_cast<float>(g_gameWideWidth);
     Memory::WriteFloat32(kStageViewWidthConst, stageWidth);
-    Memory::WriteFloat32(kTileColumns, std::ceil(kTileColumnsBase * stageWidth / kStageViewBaseWidth));
+    Memory::WriteFloat32(kTileColumns, std::ceil(kTileColumnsBase * stageWidth / g_stageViewBaseWidth));
     const float stageHeight = Memory::ReadFloat32(kStageViewHeight);
     if (stageHeight > 0.0f) {  // else mVideo::create has yet to run, and takes the constant
         Memory::WriteFloat32(kStageViewWidth, stageWidth);
@@ -430,9 +448,13 @@ void SysExecute_800e4e40(CpuContext* ctx) {
 
     const bool dvdErr = Memory::Read8(instance(kSdaDvdErr) + kDvdErrOccurred) != 0;
     bool inHbm = Memory::Read32(instance(kSdaHbm) + kHbmState) == kHbmOpen;
+#if !defined(__ANDROID__)
     Call<0x800E46E0u>(ctx, 0x800E4E78u);  // dSys_c::beginFrame
+#endif
     Call<0x80164D50u>(ctx, 0x800E4E7Cu);  // m3d::calcMaterial
+#if !defined(__ANDROID__)
     Call<0x800D0610u>(ctx, 0x800E4E80u);  // dPad::beginPad_BR
+#endif
     Call<0x80164EC0u>(ctx, 0x800E4E84u);  // m3d::reset
     const bool undrawn = UndrawnFrame(r13, dvdErr);
     Call<0x800E4660u>(ctx, 0x800E4E88u);  // dSys_c::beginRender
@@ -453,6 +475,13 @@ void SysExecute_800e4e40(CpuContext* ctx) {
     if (undrawn) {
         settings_overlay::MarkUndrawnFrame();
     }
+#if defined(__ANDROID__)
+    // RG DDS: painter consumes the lists from the previous simulation tick.
+    // Finish those lists before the retrace wait and EFB copy in beginFrame.
+    // Mark skipped draws before that copy, then sample once for the next tick.
+    Call<0x800E46E0u>(ctx, 0x800E4E78u);  // dSys_c::beginFrame
+    Call<0x800D0610u>(ctx, 0x800E4E80u);  // dPad::beginPad_BR
+#endif
     if (!inHbm) {
         Call<0x80163170u>(ctx, 0x800E4ED4u);  // m2d::reset
         Call<0x80164E70u>(ctx, 0x800E4ED8u);  // m3d::clear

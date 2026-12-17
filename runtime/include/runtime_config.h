@@ -626,7 +626,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
 
     config.widescreen = FindConfigValue<bool>(document, "video", "widescreen");
     config.forceAspect169 = FindConfigValue<bool>(document, "video", "force_16_9");
-    if (auto value = FindConfigInt(document, "video", "aspect_mode"); value && *value >= 0 && *value <= 3) {
+    if (auto value = FindConfigInt(document, "video", "aspect_mode"); value && *value >= 0 && *value <= 4) {
         config.aspectMode = *value;
     }
     if (auto value = FindConfigInt(document, "video", "gpu_compat"); value && *value >= 0 && *value <= 2) {
@@ -1257,7 +1257,7 @@ inline bool ForceAspect169Enabled(bool fallback = false) {
     return Get().forceAspect169.value_or(fallback);
 }
 
-// Display aspect (DisplaySettings): 0 original 4:3, 1 16:9, 2 fill the window or screen.
+// Display aspect (DisplaySettings): 0 original 4:3, 1 16:9, 2 fill, 3 16:10, 4 5:3.
 inline int32_t AspectMode(int32_t fallback) {
     return Get().aspectMode.value_or(fallback);
 }

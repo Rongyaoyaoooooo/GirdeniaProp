@@ -388,17 +388,28 @@ std::chrono::nanoseconds LockedIntervalAfter(Clock::time_point retrace) {
         return std::chrono::nanoseconds(0);
     }
     const int64_t period = d.period.count();
+#if defined(__ANDROID__)
+    // Shift the whole game loop, including controller sampling, toward the
+    // DDS phase (~11.8 ms at 60 Hz), leaving headroom for the first stage frames.
+    int64_t target = (period / 2 + 3'500'000) % period;
+#else
     // Presents go out about 6.5 ms after their retrace (aurora's kNativePresentOffsetNanos): put that
     // moment halfway between two vblanks, the most room either way.
     constexpr int64_t kPresentOffset = 6'500'000;
     int64_t target = (period / 2 - kPresentOffset) % period;
+#endif
     if (target < 0) target += period;
     int64_t phase = (std::chrono::duration_cast<std::chrono::nanoseconds>(retrace - d.vblank).count()) % period;
     if (phase < 0) phase += period;
     int64_t error = phase - target;
     if (error > period / 2) error -= period;
     if (error < -period / 2) error += period;
+#if defined(__ANDROID__)
+    // Settle after a missed retrace without skipping a simulation tick.
+    const int64_t correction = std::clamp<int64_t>(-error / 5, -500'000, 500'000);
+#else
     const int64_t correction = std::clamp<int64_t>(-error / 20, -100'000, 100'000);
+#endif
     return std::chrono::nanoseconds(period * d.k + correction);
 }
 

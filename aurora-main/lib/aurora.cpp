@@ -1634,17 +1634,21 @@ std::vector<PresentationJob> encode_sealed_frame(gfx::SealedFrame& sealedFrame, 
   const auto encoderDescriptor = wgpu::CommandEncoderDescriptor{
       .label = "Redraw encoder",
   };
-  // Absolute slot deadlines: slot k of jobCount presents at base + k * interval / jobCount. With
-  // interpolation off, pace to the boundary that just passed plus 6.5 ms; late frames free-run.
-  constexpr uint64_t kNativePresentOffsetNanos = 6'500'000;
+  // Interpolated groups share the VI timeline. On DDS a native frame can
+  // go straight to Mailbox even if an earlier collision advanced the anchor.
   const uint32_t presentationJobCount = ctx.interpolatedFrameCount + 1;
   const auto slotPresentDeadline = [&](uint32_t slot) -> PresentClock::time_point {
     if (ctx.scheduleBaseNanos == 0 || ctx.scheduleIntervalNanos == 0) {
       return {};
     }
     if (!ctx.interpolationActive) {
+#if defined(__ANDROID__)
+      return {};
+#else
+      constexpr uint64_t kNativePresentOffsetNanos = 6'500'000;
       return PresentClock::time_point{std::chrono::nanoseconds{
           ctx.scheduleBaseNanos - ctx.scheduleIntervalNanos + kNativePresentOffsetNanos}};
+#endif
     }
     const uint64_t offsetNanos =
         (ctx.scheduleIntervalNanos * static_cast<uint64_t>(slot)) / presentationJobCount;

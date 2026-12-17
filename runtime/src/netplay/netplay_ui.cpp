@@ -1536,6 +1536,7 @@ float FileBackX() {
     const float half = ImGui::GetIO().DisplaySize.x / 2 / view.scale;
     const float picture = aspect == DisplaySettings::kAspect4x3     ? 304.0f
                           : aspect == DisplaySettings::kAspect16x10 ? 365.0f
+                          : aspect == DisplaySettings::kAspect5x3   ? 380.0f
                           : aspect == DisplaySettings::kAspect16x9  ? 405.0f
                                                                     : half;
     return std::min(half, picture) - kFileBackW / 2 - 8.0f;
@@ -1676,7 +1677,8 @@ struct AspectChoice {
 std::vector<AspectChoice> AspectChoices() {
     std::vector<AspectChoice> choices = {{DisplaySettings::kAspect4x3, "Original 4:3"},
                                          {DisplaySettings::kAspect16x9, "16:9"},
-                                         {DisplaySettings::kAspect16x10, "16:10"}};
+                                         {DisplaySettings::kAspect16x10, "16:10"},
+                                         {DisplaySettings::kAspect5x3, "5:3"}};
     if (DisplaySettings::SurfaceWide() || settings_overlay::Aspect() == DisplaySettings::kAspectFill) {
         choices.push_back({DisplaySettings::kAspectFill, "Ultrawide"});
     }
@@ -2439,6 +2441,7 @@ void DrawDisplayTab(const Canvas& c) {
         (aspect != DisplaySettings::kAspect4x3) != DisplaySettings::GameWidescreen()
             ? "Switching between 4:3 and widescreen takes effect after a restart."
         : aspect == DisplaySettings::kAspect4x3   ? "The Wii's original 4:3 picture."
+        : aspect == DisplaySettings::kAspect5x3   ? "Fits the RG DDS 5:3 screen."
         : aspect == DisplaySettings::kAspect16x10 ? "For a 16:10 screen: fills it, with a slightly narrower view."
         : aspect == DisplaySettings::kAspectFill  ? "Fills the whole screen with a wider view."
         : DisplaySettings::SurfaceWide()          ? "16:9, with black bars at the sides."

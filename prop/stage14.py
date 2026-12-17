@@ -1,0 +1,157 @@
+# test14 arm64 patch for the pinned WitherBlitz release. Run via build.py.
+import sys, io, struct, shutil, hashlib, zipfile, subprocess
+from pathlib import Path
+from elftools.elf.elffile import ELFFile
+from capstone import Cs, CS_ARCH_ARM64
+
+if not __debug__:
+    raise RuntimeError("Patch preconditions require assertions. Disable Python optimization.")
+here = Path(__file__).resolve().parent
+stock = Path(sys.argv[1])
+ndk = Path(sys.argv[2]) / 'toolchains/llvm/prebuilt/windows-x86_64/bin'
+with stock.open('rb') as src:
+    if hashlib.file_digest(src, 'sha256').hexdigest() != 'c9d3d7fd488b40f7c238ef5d223f74610d8d76702667a931e4b1e848b20e0116':
+        raise ValueError('Expected NSMBW-0.5.0-android-arm64.apk')
+with zipfile.ZipFile(stock) as z:
+    b=bytearray(z.read('lib/arm64-v8a/libmain.so'))
+elf=ELFFile(io.BytesIO(b))
+md=Cs(CS_ARCH_ARM64,0)
+def dump(code):
+    for i in code: print(hex(i.address),i.bytes.hex(),i.mnemonic,i.op_str)
+root=here.parent/'android/app/src/main'
+stage=Path('dds14')
+for name in ('java','res'):shutil.copytree(root/name,stage/name,dirs_exist_ok=True)
+def replace(path,old,new):
+ f=stage/path
+ s=f.read_text(encoding='utf8')
+ assert s.count(old)==1,old
+ f.write_text(s.replace(old,new),encoding="utf8")
+j='java/com/wither/nsmbw/'
+replace(j+'AppSettings.java','ASPECT_5_3 = 4','ASPECT_5_3 = 3')
+replace(j+'AppSettings.java','"touch_controls", true','"touch_controls", false')
+replace(j+'SettingsActivity.java','"16:10", "5:3 (DDS)"','"5:3 (DDS)"')
+replace('res/values/strings.xml','>NSMBW<','>NSMBW DDS<')
+replace(j+'LauncherActivity.java','        setContentView(scroll);\n        restartGameIfAsked(getIntent());','''        setContentView(scroll);
+        restartGameIfAsked(getIntent());
+        final File localZip = new File(AppFiles.dataDir(this), "import.zip");
+        if (!newer && !AppFiles.gameDir(this, false).exists() && localZip.isFile()) {
+            runImport(progress -> copyZip(Uri.fromFile(localZip), progress));
+        }''')
+m=(root/'AndroidManifest.xml').read_text().replace('<manifest xmlns','<manifest package="com.wither.nsmbw" xmlns').replace('android:name=".','android:name="com.wither.nsmbw.')
+m=m.replace('<application','<application android:extractNativeLibs="false"')
+(stage/'manifest.xml').write_text(m)
+def imm(addr,old,new):
+ pos=next(elf.address_offsets(addr))
+ assert b[pos:pos+4]==bytes.fromhex(old)
+ w=struct.unpack_from('<I',b,pos)[0]
+ struct.pack_into('<I',b,pos,(w & ~(65535<<5))|(new<<5))
+ dump(md.disasm(bytes(b[pos:pos+4]),addr))
+imm(0x1b5f354,'00028052',5)
+imm(0x1b5f358,'41018052',3)
+for lo,hi,r in [(0x1b5f410,0x1b5f41c,9),(0x1b5f4b8,0x1b5f4c4,9),(0x1b5f534,0x1b5f540,8),(0x1b00640,0x1b00644,8)]:
+ imm(lo,'a9999952' if r==9 else 'a8999952',0x5555)
+ imm(hi,'89f9a772' if r==9 else '88f9a772',0x3fd5)
+imm(0x1b5f628,'e8cc8c52',0)
+imm(0x1b5f62c,'c8eca772',0x3f70)
+assert b.count(b'16:10')==3
+b=b.replace(b'16:10\0',b'5:3\0\0\0').replace(b'16:10',b'5:3  ')
+# DDS-specific build: reuse the existing native-surface output path
+# only for mode 3. Keep the 5:3 projection and 780-unit canvas.
+at=next(elf.address_offsets(0x1b5f34c))
+assert b[at:at+4].hex()=='e0031f2a'
+assert b[at+72:at+80].hex()=='e876339520008052'
+struct.pack_into('<I',b,at,0x14000012)
+dump(md.disasm(bytes(b[at:at+4]),0x1b5f34c))
+# Keep VI vsync clock, but let Vulkan pick Mailbox and avoid waiting on a FIFO.
+for a in [0x68cd3f8,0x68cd40c]:
+ pos=next(elf.address_offsets(a))
+ assert b[pos:pos+4].hex()=='08000012'
+ b[pos:pos+4]=bytes.fromhex('e8031f2a')
+# 500 us PAD cache; no fixed 6.5 ms offset on non-interpolated frames.
+imm(0x1b67f2c,'09208152',500000 & 65535)
+imm(0x1b67f34,'a907a072',500000 >> 16)
+# Native frames must not inherit a future presentation deadline.
+# Use the existing no-deadline case. Interpolated slot scheduling is unchanged.
+pos=next(elf.address_offsets(0x68b82e4))
+assert b[pos:pos+4].hex()=='0ad48552' and b[pos-8:pos].hex()=='e8031faa05000014'
+struct.pack_into('<I',b,pos,0x17fffffe)
+# Target half-refresh instead of half-refresh minus the old 6.5 ms delay.
+pos=next(elf.address_offsets(0x1ba1638))
+assert b[pos:pos+8].hex()=='09c958d129813ad1'
+b[pos:pos+8]=bytes.fromhex('090100d1290100d1')
+# Shift retrace toward the DDS late-sample phase, nominal 11.83 ms at 60 Hz.
+offset=3500000
+struct.pack_into('<II',b,pos,0x91400109|((offset>>12)<<10),0x91000129|((offset&4095)<<10))
+dump(md.disasm(bytes(b[pos:pos+8]),0x1ba1638))
+# Place the guest frame boundary after rendering, before input and simulation.
+def emit(a,*words):
+ pos=next(elf.address_offsets(a))
+ struct.pack_into('<'+'I'*len(words),b,pos,*words)
+def branch(a,t,link=False):
+ assert abs(t-a)<2**27 and (t-a)%4==0
+ return (0x94000000 if link else 0x14000000)|(((t-a)//4)&0x3ffffff)
+pad=0xa67bc8
+assert not any(b[pad:pad+36])
+assert b[0x1b605a4:0x1b605a8].hex()=='3a250094' and b[0x1b605c4:0x1b605c8].hex()=='28270094'
+assert b[0x1b60894:0x1b60898].hex()=='5a020034'
+emit(0x1b605a4,0xd503201f)
+emit(0x1b605c4,0xd503201f)
+emit(0x1b60894,branch(0x1b60894,pad))
+# Honor Battery Saver before the copy in beginFrame consumes the flag.
+assert b[0x1b60898:0x1b6089c].hex()=='8aa2fe97'
+assert not any(b[pad:pad+40])
+emit(pad,0x3400005a,branch(pad+4,0x1b092c0,True),
+ 0xaa1303e0,0xb900867c,branch(pad+16,0x1b69a8c,True),
+ 0x11002388,0xaa1303e0,0xb9008668,branch(pad+32,0x1b6a264,True),branch(pad+36,0x1b6089c))
+dump(md.disasm(bytes(b[pad:pad+40]),pad))
+# EGG AsyncDisplay::beginFrame. Submit before waiting for the retrace.
+# GX__CopyDisp already drains GXDrawDone. r31 (w20) holds the display.
+q=pad+40
+assert not any(b[q:q+16])
+assert b[0x23b1050:0x23b1054].hex()=='21d1ff97'
+assert b[0x23b1464:0x23b1468].hex()=='1fd2ff97'
+emit(0x23b1050,branch(0x23b1050,q))
+emit(q,0xb9000e74,branch(q+4,0x23a5ce0,True),branch(q+8,0x23b1054))
+emit(0x23b1464,0xd503201f)
+dump(md.disasm(bytes(b[q:q+12]),q))
+
+cut=0x750a3b0
+labels=dict(retPll=0x1ba16b8,retPad=0x1b688bc,retSensor=0x1b69154,retMerge=0x1b6916c,retKeyboard=0x1b68ca8,retTouch=0x1b68e4c,retPublish=0x1b68ed4,retA=0x407cc08,retB=0x407cc2c,retShake=0x407cd64,success=0x407d1f8,digital=0x7ec36c8)
+subprocess.run([ndk/'clang.exe','--target=aarch64-linux-android28','-c',here/'direct14.s','-o','direct14.o'],check=True)
+subprocess.run([ndk/'ld.lld.exe','-Ttext='+hex(cut),'-e','padIntent','direct14.o','-o','direct14.elf']+['--defsym='+k+'='+hex(v) for k,v in labels.items()],check=True)
+obj=ELFFile(io.BytesIO(Path('direct14.elf').read_bytes()))
+extra=obj.get_section_by_name('.text')
+assert extra['sh_addr']==cut and extra['sh_size']<0x4000
+def hook(addr,expect,name):
+ assert b[addr:addr+4].hex()==expect,(name,b[addr:addr+4].hex())
+ t=obj.get_section_by_name('.symtab').get_symbol_by_name(name)[0]['st_value']
+ emit(addr,branch(addr,t))
+hook(0x1b688b8,'fc0216aa','padIntent')
+hook(0x1b69150,'48279f1a','sensorTest')
+hook(0x1b69168,'1c0116aa','sensorMerge')
+hook(0x1b68ca0,'a8021caa','keyboard')
+hook(0x1b68e44,'a8021caa','touch')
+hook(0x1b68ed0,'690200b9','publish')
+hook(0x407cc04,'680a080b','channelA')
+hook(0x407cc28,'680a080b','channelB')
+hook(0x1ba1688,'e9e701b2','recover')
+hook(0x407cd60,'48e30011','shake')
+dump(md.disasm(extra.data(),cut))
+# Expand file between RX and RELRO without moving any existing virtual address.
+h=elf.header
+def qword(pos,val): struct.pack_into('<Q',b,pos,val)
+for i,seg in enumerate(elf.iter_segments()):
+ pos=h.e_phoff+i*h.e_phentsize
+ if seg['p_offset']>=cut:qword(pos+8,seg['p_offset']+0x4000)
+ if i==1:
+  assert seg['p_flags']==5 and seg['p_memsz']==seg['p_filesz']==cut
+  qword(pos+32,cut+extra['sh_size']);qword(pos+40,cut+extra['sh_size'])
+ if i==3:
+  assert seg['p_flags']==6 and seg['p_vaddr']+seg['p_memsz']==labels['digital']
+  qword(pos+40,seg['p_memsz']+16)
+for i,sec in enumerate(elf.iter_sections()):
+ if sec['sh_offset']>=cut:qword(h.e_shoff+i*h.e_shentsize+24,sec['sh_offset']+0x4000)
+qword(40,h.e_shoff+0x4000)
+b[cut:cut]=extra.data().ljust(0x4000,bytes(1))
+
+(stage/'libmain.so').write_bytes(b)

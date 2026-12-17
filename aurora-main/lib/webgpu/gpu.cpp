@@ -1273,6 +1273,10 @@ bool refresh_surface(bool recreate) {
 }
 
 void request_vsync(bool enabled) noexcept {
+#if defined(__ANDROID__)
+  // VI still follows Choreographer. Prefer Vulkan Mailbox for presentation.
+  enabled = false;
+#endif
   if (!g_initialized.load(std::memory_order_acquire)) {
     g_vsyncEnabled.store(enabled, std::memory_order_release);  // the first configuration picks it up
     return;

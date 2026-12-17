@@ -55,7 +55,11 @@ constexpr int kStickThreshold = 48;            // of aurora's +-127 stick range
 constexpr float kDiagonalSlope = 0.4142136f;   // tan(22.5 degrees): eight-way stick sectors
 constexpr int kTriggerThreshold = 128;         // of 255
 // aurora's PADRead polls SDL; the game probes and reads all four channels each frame.
+#if defined(__ANDROID__)
+constexpr uint64_t kPadRefreshNs = 500'000; // coalesce the ports, not a later gameplay sample
+#else
 constexpr uint64_t kPadRefreshNs = 4'000'000;
+#endif
 
 struct Intent {
     uint32_t buttons = 0;  // WPAD bits, already in the sideways layout
@@ -82,6 +86,7 @@ std::array<PADStatus, PAD_MAX_CONTROLLERS> g_pads{};
 uint64_t g_padsReadNs = 0;
 bool g_keyboardOnAPort = false;
 std::array<Motion, PAD_MAX_CONTROLLERS> g_motion{};
+std::array<std::atomic<bool>, PAD_MAX_CONTROLLERS> g_digitalShake{};
 std::array<bool, PAD_MAX_CONTROLLERS> g_announced{};
 
 void RefreshPadsLocked() {
@@ -552,6 +557,10 @@ bool Present(uint32_t chan) {
     return chan == 0 || g_pads[chan].err == PAD_ERR_NONE;
 }
 
+bool DigitalShake(uint32_t chan) {
+    return chan < PAD_MAX_CONTROLLERS && g_digitalShake[chan].load(std::memory_order_relaxed);
+}
+
 bool Sample(uint32_t chan, WiiRemoteInput::KpadSample& sample) {
     if (chan >= PAD_MAX_CONTROLLERS) {
         return false;
@@ -560,11 +569,21 @@ bool Sample(uint32_t chan, WiiRemoteInput::KpadSample& sample) {
     RefreshPadsLocked();
     const bool pad = g_pads[chan].err == PAD_ERR_NONE;
     if (chan != 0 && !pad) {
+        g_digitalShake[chan].store(false, std::memory_order_relaxed);
         return false;
     }
     AnnounceLocked(chan, pad);
     Intent intent;
     bool padMotion = false;
+    bool digitalShake = false;
+    auto separateDigital = [&](Intent& source) {
+#if defined(__ANDROID__)
+        if (!NetplaySession::Active()) {
+            digitalShake |= source.shake;
+            source.shake = false;
+        }
+#endif
+    };
     if (pad) {
         if (!g_remoteBindingsLoaded) {
             LoadRemoteBindingsLocked();
@@ -574,6 +593,7 @@ bool Sample(uint32_t chan, WiiRemoteInput::KpadSample& sample) {
         intent = PadIntent(chan, g_pads[chan], padGamepad);
         AddComboActions(PadCombos::Actions(chan), intent);
         PromptStyle::NoteController(chan, intent.buttons);  // the prompts show this controller's buttons
+        separateDigital(intent);
         padMotion = ApplyControllerMotion(chan, intent);
     }
     if (chan == 0) {
@@ -587,7 +607,8 @@ bool Sample(uint32_t chan, WiiRemoteInput::KpadSample& sample) {
         }
     };
     if (chan == 0 && !g_keyboardOnAPort) {
-        const Intent keyboard = KeyboardIntent();
+        Intent keyboard = KeyboardIntent();
+        separateDigital(keyboard);
         PromptStyle::NoteKeyboard(keyboard.buttons);  // the prompts show the keys
         merge(keyboard);
     }
@@ -604,9 +625,11 @@ bool Sample(uint32_t chan, WiiRemoteInput::KpadSample& sample) {
         intent.tilt = -intent.tilt;
     }
     if (InputBindings::InputBlocked()) {
+        digitalShake = false;
         intent = {};  // the settings overlay owns input; the remote stays connected at rest
     }
     sample = {};
+    g_digitalShake[chan].store(digitalShake, std::memory_order_relaxed);
     sample.hold = intent.buttons;
     ApplyMotion(g_motion[chan], intent, sample);
     return true;

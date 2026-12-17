@@ -33,7 +33,9 @@ class Dol:
 
     def sda_bases(self):
         """(_SDA_BASE_, _SDA2_BASE_): .sdata and .sdata2 (the last two data sections) + 0x8000."""
-        data = self.data_sections()
+        # The DDS translation adds a low-memory segment in slot 17.
+        # Sort by guest address; gen_variant checks against __init_registers.
+        data = sorted(self.data_sections())
         return data[-2][0] + 0x8000, data[-1][0] + 0x8000
 
     def init_registers(self):

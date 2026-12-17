@@ -1505,6 +1505,8 @@ View GameView() {
         aspect = 4.0f / 3.0f;
     } else if (settings.aspect == DisplaySettings::kAspect16x10) {
         aspect = 16.0f / 10.0f;
+    } else if (settings.aspect == DisplaySettings::kAspect5x3) {
+        aspect = DisplaySettings::kRatio5x3;
     } else if (settings.aspect == DisplaySettings::kAspect16x9 || w / std::max(h, 1.0f) <= 16.0f / 9.0f) {
         aspect = 16.0f / 9.0f;
     }

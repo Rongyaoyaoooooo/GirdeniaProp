@@ -45,4 +45,7 @@ void ReloadRemoteBindings();
 // of the phone's. The phone's are for a controller without them, or none at all.
 bool ControllerMotion();
 
+// RG DDS: current digital spin level, separate from accelerometer motion.
+bool DigitalShake(uint32_t chan);
+
 } // namespace VirtualRemote

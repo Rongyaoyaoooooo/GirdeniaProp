@@ -17,6 +17,8 @@ region = "E"
 display_name = "New Super Mario Bros. Wii (USA rev 1)"
 address_map_block = "E1"
 main_dol_sha256 = "6d755ec24c395fee600a856a85785e0e99c0b7ecb680d573a6cdd1aa6f7beee7"
+# Redump USA Rev 1 SHA1 aa7b134a7606435ddcd735f2964ebdecde38c2ef (nodtool and wit).
+alternate_dol_sha256 = ["166eb6b7cca21418e316a6cfbf1bfbf0a213eb8f6396d42126a1482bb764a955"]
 fst_size = 0x8B2C
 game_dir = "game"
 
@@ -31,3 +33,14 @@ address_map_block = "P1"
 main_dol_sha256 = "51a2a8b0941e8fe3390404a9b2094e3c78246a999efa58fcc8a7c534c11d7b5b"
 fst_size = 0x8F68
 game_dir = "game-P1"
+
+# DDS: verified input from SMNC01 rev 0. Runtime mapping still under review.
+[C]
+game_id = "SMNC01"
+revision = 0
+region = "C"
+display_name = "New Super Mario Bros. Wii (DDS translation, base unconfirmed)"
+address_map_block = "C"
+main_dol_sha256 = "388ec082883b76580626e3c924068ac5c14eeeb2bbddc75eb88b758ce2049039"
+fst_size = 0x8D10
+game_dir = "game-C"

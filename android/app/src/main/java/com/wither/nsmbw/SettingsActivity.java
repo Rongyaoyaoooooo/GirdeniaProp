@@ -218,11 +218,11 @@ public final class SettingsActivity extends Activity {
         value(Lang.t("Depth Blur"), Lang.t(settings.depthBlur() ? "On" : "Off"),
                 Lang.t("The blur and heat haze of desert, beach, water and lava areas."),
                 () -> settings.setDepthBlur(!settings.depthBlur()));
-        final String[] aspects = {Lang.t("Original 4:3"), "16:9", Lang.t("Fill Screen"), "16:10"};
-        choice(Lang.t("Aspect Ratio"), aspects[Math.max(0, Math.min(3, settings.aspectMode()))],
+        final String[] aspects = {Lang.t("Original 4:3"), "16:9", Lang.t("Fill Screen"), "16:10", "5:3 (DDS)"};
+        choice(Lang.t("Aspect Ratio"), aspects[Math.max(0, Math.min(aspects.length - 1, settings.aspectMode()))],
                 Lang.t("Fill Screen: a wider view filling the whole screen. 16:9 and 4:3 add black bars."),
                 step -> {
-                    settings.setAspectMode(Math.floorMod(settings.aspectMode() + step, 4));
+                    settings.setAspectMode(Math.floorMod(settings.aspectMode() + step, aspects.length));
                     save();
                 });
         final String[] compat = {Lang.t("Auto"), Lang.t("On"), Lang.t("Off")};

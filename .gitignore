@@ -84,3 +84,22 @@ output.txt
 # NSMBW: pinned third-party dependency sources (Launcher/Prepare-Dependencies.ps1)
 /Dependencies/
 native-build-v2/
+
+# GirdeniaProp local data and test artifacts
+__pycache__/
+*.pyc
+*.jks
+*.keystore
+*.apk
+*.idsig
+*.sav
+*.brfnt
+*.loadsf
+*.events
+*.sf
+*.mp4
+/overlay/
+/import.zip
+/messages.json
+/E1/
+/extracted/
