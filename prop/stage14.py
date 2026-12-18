@@ -119,11 +119,55 @@ cut=0x750a3b0
 labels=dict(retPll=0x1ba16b8,retPad=0x1b688bc,retSensor=0x1b69154,retMerge=0x1b6916c,retKeyboard=0x1b68ca8,retTouch=0x1b68e4c,retPublish=0x1b68ed4,retA=0x407cc08,retB=0x407cc2c,retShake=0x407cd64,success=0x407d1f8,digital=0x7ec36c8)
 asm_path=here/'direct14.s'
 handheld='--handheld' in sys.argv[3:]
+dual='--dual' in sys.argv[3:]
+if dual:
+    assert handheld
+    # Use the unextended E1 pause and map layouts. Leave the runtime's
+    # language adapter, input, key caps and native tap navigation intact.
+    replace(j+'GameActivity.java','            Os.setenv("WIICOMPILED_RUNTIME_DIR",',
+        '            Os.setenv("NSMBW_NO_MENU_PATCH","1",true);\n            Os.setenv("WIICOMPILED_RUNTIME_DIR",')
+    for row in ('items.add("Start Menu");','if (inSession) items.add("Leave LAN Game");',
+                'if (settings.touchControls()) items.add("Edit Touch Controls");'):
+        replace(j+'GameActivity.java','        '+row,'')
+    for card in ('options','updates'):
+        line='final LinearLayout '+card+' = card('
+        path=stage/j/'LauncherActivity.java'
+        entry=next(s for s in path.read_text('utf8').splitlines() if line in s)
+        replace(j+'LauncherActivity.java',entry,entry+'\n        '+card+'.setVisibility(View.GONE);')
+    replace(j+'LauncherActivity.java','intro.addView(mods, matchWidth(dp(10)));','mods.setVisibility(View.GONE);')
+    labels.update(afterLifeText=0x5137a0c,hudEmitter=0x61e5000,pickupScore=0x4b4500c,afterPickup=0x2b5ce1c,afterLogo=0x38fe96c,afterNotice=0x38fe978,afterWarning=0x3900e14,queueRead=0x73201a4,afterRead=0x1b999f8,afterProject=0x67dcac4,afterGameUsage=0x7421bf0, afterCourse=0x1b608a0, afterBuffer=0x7421c74, audioTable=0x7ebc000,
+                  afterJump=0x1b681f8, afterRun=0x1b6820c, afterExtra=0x1b68484,
+                  afterSigns=0x1c38ae4, keyDirs=0xa68000, afterQueue=0x1b99a34)
+    replace(j+'GpuDrivers.java','        if (driver == null) return;\n        if (unproven(context).exists()) {',
+        '        if (driver == null) return;\n        if (driver.name.startsWith("Turnip A22")) Os.setenv("AURORA_PREWARM","hold",true);\n        if (unproven(context).exists()) {')
+    shutil.copyfile(here/'BootScreen.java',stage/j/'BootScreen.java')
+    replace(j+'AppFiles.java','private static String readKey(', 'static String readKey(')
+    replace(j+'AppSettings.java','getBoolean("skip_start_menu", false)','getBoolean("skip_start_menu", true)')
+    replace(j+'GameActivity.java','            nativeSetDeviceName(deviceName());','            nativeSetDeviceName(deviceName());\n            BootScreen.show(this);')
+    replace('res/values/themes.xml','@android:color/black','#FFE60010')
+    replace('res/values/themes.xml','android:windowBackground">#FF101418','android:windowBackground">#FFE60010')
+    shutil.copyfile(here/'CourseRoute.java',stage/j/'CourseRoute.java')
+    shutil.copyfile(here/'WiiLayout.java',stage/j/'WiiLayout.java')
+    replace(j+'GameActivity.java','public boolean dispatchKeyEvent(android.view.KeyEvent event) {',
+        'public boolean dispatchKeyEvent(android.view.KeyEvent event) {\n        if (CourseScreen.startKey(event)) return true;')
+    shutil.copyfile(here/'DdsRenderer.java',stage/j/'DdsRenderer.java')
+    replace(j+'GameActivity.java','if (nativeReady) nativeTap(x, y);',
+        'if (nativeReady && !CourseScreen.lowerControl(x,y)) nativeTap(x, y);')
+    shutil.copyfile(here/'WorldView.java',stage/j/'WorldView.java')
+    shutil.copyfile(here/'FileView.java',stage/j/'FileView.java')
+    shutil.copyfile(here/'TitleView.java',stage/j/'TitleView.java')
+    shutil.copyfile(here/'HudEffects.java',stage/j/'HudEffects.java')
+    shutil.copyfile(here/'CourseScreen.java',stage/j/'CourseScreen.java')
+    replace(j+'GameActivity.java','            nativeSetBackground(false, false);  // the game carries on where it stopped',
+        '            nativeSetBackground(false, false);\n            CourseScreen.start(this);')
+    replace(j+'GameActivity.java','    protected void onPause() {','    protected void onPause() {\n        CourseScreen.stop();')
+    subprocess.run([ndk/'clang.exe','--target=aarch64-linux-android28','-shared','-fPIC','-O2',
+        '-Wl,-z,max-page-size=16384',here/'course.c',here/'dds_gl.c','-lEGL','-lGLESv3','-landroid','-ljnigraphics','-ldl','-laaudio','-llog','-o',stage/'libcourse.so'],check=True)
 if handheld:
     labels['tryRead']=0x1ac1d28
     labels['retZoom']=0x65ecb50
     asm_path=Path('combined.s')
-    asm_path.write_bytes((here/'direct14.s').read_bytes()+bytes([10])+(here/'handheld.s').read_bytes())
+    asm_path.write_bytes((here/'direct14.s').read_bytes()+bytes([10])+(here/'handheld.s').read_bytes() + ((here/'course.s').read_bytes() if dual else b''))
 subprocess.run([ndk/'clang.exe','--target=aarch64-linux-android28','-c',asm_path,'-o','direct14.o'],check=True)
 subprocess.run([ndk/'ld.lld.exe','-Ttext='+hex(cut),'-e','padIntent','direct14.o','-o','direct14.elf']+['--defsym='+k+'='+hex(v) for k,v in labels.items()],check=True)
 obj=ELFFile(io.BytesIO(Path('direct14.elf').read_bytes()))
@@ -137,7 +181,7 @@ hook(0x1b688b8,'fc0216aa','padIntent')
 hook(0x1b69150,'48279f1a','sensorTest')
 hook(0x1b69168,'1c0116aa','sensorMerge')
 hook(0x1b68ca0,'a8021caa','keyboard')
-hook(0x1b68e44,'a8021caa','touch')
+hook(0x1b68e44,'a8021caa','dualTouch' if dual else 'touch')
 hook(0x1b68ed0,'690200b9','publish')
 hook(0x407cc04,'680a080b','channelA')
 hook(0x407cc28,'680a080b','channelB')
@@ -145,6 +189,58 @@ hook(0x1ba1688,'e9e701b2','recover')
 hook(0x407cd60,'48e30011','shake')
 if handheld:
     hook(0x65ecb4c,'687e40b9','handheld')
+if dual:
+    # Only the plain file screen. Keep DrawToggle under modal windows.
+    assert b[0x1bdbdc0:0x1bdbdc4].hex()=='390c0094'
+    assert b[0x1bdcd90:0x1bdcd94].hex()=='48070037'
+    emit(0x1bdbdc0,0xd503201f)
+    emit(0x1bdcd90,branch(0x1bdcd90,0x1bdce78))
+    # E1: skip dLogoScreen's layout draw and accept only its boot check.
+    assert b[0x5c0ce08:0x5c0ce0c].hex()=='fd7bbba9'
+    emit(0x5c0ce08,0x52800028,0xb9000c08,0xd65f03c0) # cpu->gpr[3]=1; ret
+    assert b[0x38f92d0:0x38f92d4].hex()=='680e40b9'
+    emit(0x38f92d0,0x52800028)
+    # Do not activate ControllerInformation (+0x209), including slow writes.
+    for addr,word in [(0x38fa02c,'28008052'),(0x38fa0c4,'29008052'),
+                      (0x38fa12c,'21008052'),(0x38fa144,'21008052')]:
+        imm(addr,word,0)
+    # Preserve fade, warning flags and sound readiness. Go directly to
+    # NandCommandEndWait instead of KeyWait, which starts the prompt cue.
+    imm(0x38fb3d0,'09c98e52',0x76c8)
+    hook(0x38fe968,'1fc000f8','logoDone')
+    hook(0x38fe974,'fd7bbca9','bootNotice')
+    hook(0x3900e10,'fd7bbca9','bootWarning')
+    hook(0x67dcac0,'6208201e','canvasProject')
+    hook(0x7421bec,'d65400f0','gameUsage')
+    hook(0x7421c70,'c85400f0','lowBuffer')
+    hook(0x1b681f4,'e9021812','faceJump')
+    hook(0x1b68208,'ff061772','faceRun')
+    hook(0x1b68480,'eb021512','faceExtra')
+    hook(0x1c389c0,'e0c30491','keyboardSigns')
+    assert b[0x1c3817c:0x1c38180].hex()=='bf1600f1'
+    emit(0x1c3817c,0xf1000ebf) # controller: only replace the first three cells
+    # freq * channels * 2 * 56 ms instead of 120 ms, both copies.
+    for q in (0x1b9999c,0x1b99a04):
+        assert b[q:q+8].hex()=='09dd78d3281108cb'
+        emit(q,0xd379e109,0xcb081128)
+        dump(md.disasm(bytes(b[q:q+8]),q))
+    hook(0x1b999f4,'ec195e95','queueReadTuned')
+    hook(0x1b99a30,'1f4133eb','queueSample')
+    # Redirect only the 2D life/collection emitters. Keep the game's
+    # counter updates, world effects, coin100 and audio intact.
+    emitter=obj.get_section_by_name('.symtab').get_symbol_by_name('dualHudEmitter')[0]['st_value']
+    for site in (0x38cf478,0x38cf658,0x38d6de0,0x38d7d84):
+        assert b[site:site+4]==struct.pack('<I',branch(site,labels['hudEmitter'],True))
+        emit(site,branch(site,emitter,True))
+    # NetplayUi::Draw only. Remove the file toolbar and its focus,
+    # suppress both fallback settings buttons and their input regions.
+    for site,old,value in ((0x1bda1c0,'faa9fc97',0), (0x1bda198,'fbacfc97',0),
+                           (0x1bdce88,'bb4e0194',1), (0x1bdced0,'9f4e0194',1)):
+        assert b[site:site+4].hex()==old
+        emit(site,0x52800000 | (value<<5))  # mov w0, #value
+    hook(0x5137a08,'fd7bbda9','dualLifeText')
+    hook(0x2b5ce18,'7da07f94','reservePickup')
+    hook(0x1b6089c,'a8835fb8','courseSample')
 dump(md.disasm(extra.data(),cut))
 # Expand file between RX and RELRO without moving any existing virtual address.
 h=elf.header
@@ -157,7 +253,7 @@ for i,seg in enumerate(elf.iter_segments()):
   qword(pos+32,cut+extra['sh_size']);qword(pos+40,cut+extra['sh_size'])
  if i==3:
   assert seg['p_flags']==6 and seg['p_vaddr']+seg['p_memsz']==labels['digital']
-  qword(pos+40,seg['p_memsz']+(24 if handheld else 16))
+  qword(pos+40,seg['p_memsz']+(112 if dual else 24 if handheld else 16))
 for i,sec in enumerate(elf.iter_sections()):
  if sec['sh_offset']>=cut:qword(h.e_shoff+i*h.e_shentsize+24,sec['sh_offset']+0x4000)
 qword(40,h.e_shoff+0x4000)

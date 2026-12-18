@@ -9,7 +9,11 @@ parser=argparse.ArgumentParser(description='Build a local E1 import from two ext
 parser.add_argument('e1',type=Path)
 parser.add_argument('translated',type=Path)
 parser.add_argument('--handheld',action='store_true',help='Enlarge stage, map and menu layouts for RG DDS')
+parser.add_argument('--dual',action='store_true',help='Handheld layouts with only coins and time on the upper display')
+parser.add_argument('--ui-font',type=Path,help='Optional local TTF for Chinese UI (Pillow and fontTools)')
 args=parser.parse_args()
+if args.dual:
+ args.handheld=True
 e1=args.e1.resolve()
 us=e1/'files/US/EngUS'
 cn=args.translated.resolve()/'files/CN'
@@ -89,7 +93,11 @@ def write(path,b):
 write('Message/Message.arc',arc)
 assert msgs(dest)==out
 for f in (cn/'Font').glob('*.brfnt'):
- write(f.relative_to(cn),f.read_bytes())
+ data=f.read_bytes()
+ if args.ui_font and f.name=='mj2d00_MessageFont_32_I4.brfnt':
+  from message_font import replace_han
+  data=replace_han(data,args.ui_font)
+ write(f.relative_to(cn),data)
 # Reuse the US archive name table; transplant matching CN members by type and name.
 def members(b):
  n=struct.unpack_from('>I',b,40)[0]
@@ -118,13 +126,30 @@ Path('messages.json').write_text(json.dumps({hex(k):plain(v) for k,v in out.item
 
 z=Path('import.zip')
 with zipfile.ZipFile(z,'x',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
+ if args.dual:
+  if args.ui_font:
+   from message_font import menu_glyphs
+   # GameSaveKey includes every path and size under game/. Keep the
+   # optional lower-screen atlas beside game/ so existing saves stay active.
+   with Path('ui.ddsfont').open('xb') as atlas:
+    atlas.write(menu_glyphs(args.ui_font))
+  logo=cn.parent/'Layout/logoScreen/logoScreen.arc'
+  if logo.is_file():
+   from boot_coin import coin_wav
+   archive.write(logo,'files/Layout/logoScreen/logoScreen.arc')
+   archive.writestr('files/Layout/logoScreen/coin.wav',coin_wav(e1/'files/Sound/wii_mj2d_sound.brsar'))
  for base in ['sys','files']:
   for f in sorted((e1/base).rglob('*')):
    if not f.is_file():continue
    rel=f.relative_to(e1)
+   if args.dual and rel.as_posix() in ('files/US/Layout/openingTitle/openingTitle.arc','files/Layout/fileSelectBase/fileSelectBase.arc',
+                                      'files/Layout/corseSelectUIGuide/corseSelectUIGuide.arc'):
+    from handheld_ui import dual_menu
+    archive.writestr(rel.as_posix(),dual_menu(f.stem,f.read_bytes()))
+    continue
    if args.handheld and rel.as_posix()=='files/Layout/gameScene/gameScene.arc':
     from handheld_hud import handheld_hud
-    archive.writestr(rel.as_posix(),handheld_hud(f.read_bytes()))
+    archive.writestr(rel.as_posix(),handheld_hud(f.read_bytes(),dual=args.dual))
     continue
    if args.handheld:
     from handheld_ui import PATHS, enlarge_layout

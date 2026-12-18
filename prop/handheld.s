@@ -14,6 +14,12 @@ handheld:
  stp x24,x30,[sp,#32]
  adrp x20,digital
  add x20,x20,:lo12:digital
+ // The opening run has its own framing. Leave its original span alone.
+ mov w0,#0xa204
+ movk w0,#0x8042,lsl #16
+ readGuest
+ cmp w0,#2
+ b.eq .Lreset
  // PauseManager sets the byte at SDA -0x56a0 until pause-off finishes.
  // Reuse the exact scale without advancing either timer or reading actors.
  ldr w0,[x19,#52]

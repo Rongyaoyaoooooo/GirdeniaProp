@@ -15,13 +15,16 @@ def main():
     for name in ('stock', 'ndk', 'tools', 'android-jar', 'out'):
         p.add_argument('--'+name, required=True, type=lambda v: Path(v).resolve())
     p.add_argument('--handheld', action='store_true', help='test18 adaptive stage camera')
+    p.add_argument('--dual', action='store_true', help='test51 persistent display with handheld camera')
     a = p.parse_args()
+    if a.dual:
+        a.handheld = True
     if a.out.exists():
         p.error('Output already exists. Choose an unused path.')
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='prop-') as tmp:
         root = Path(tmp)
-        run(sys.executable, '-B', here/'stage14.py', a.stock, a.ndk, *(['--handheld'] if a.handheld else []), cwd=root)
+        run(sys.executable, '-B', here/'stage14.py', a.stock, a.ndk, *(['--handheld'] if a.handheld else []), *(['--dual'] if a.dual else []), cwd=root)
         work = root/'dds14'
         def tool(*args):
             run(*args, cwd=work)
@@ -30,7 +33,7 @@ def main():
         tool(aapt, 'compile', '--dir', 'res', '-o', 'compiled.zip')
         tool(aapt, 'link', '-I', a.android_jar, '--manifest', 'manifest.xml',
              '--min-sdk-version', '28', '--target-sdk-version', '34',
-             '--version-code', '28', '--version-name', '0.5.0-dds18' if a.handheld else '0.5.0-dds14',
+             '--version-code', '56', '--version-name', '0.5.0-dds51' if a.dual else '0.5.0-dds18' if a.handheld else '0.5.0-dds14',
              '--rename-manifest-package', 'com.wither.nsmbw.rgdds',
              '--java', 'gen', '-o', 'app.apk', 'compiled.zip')
         sources = sorted(f.relative_to(work).as_posix() for d in ('java','gen')
@@ -45,6 +48,8 @@ def main():
             for n in dex.namelist():
                 if n.endswith('.dex'):
                     out.writestr(n, dex.read(n))
+            if a.dual:
+                out.write(work/'libcourse.so', 'lib/arm64-v8a/libcourse.so')
             for n in stock.namelist():
                 if n.startswith(('assets/', 'lib/')) and not n.endswith('/'):
                     if n == 'lib/arm64-v8a/libmain.so':

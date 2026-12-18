@@ -40,3 +40,48 @@ def enlarge_layout(name, data):
     if pending:
         raise ValueError(f'Missing panes in {name}: {list(pending)}')
     return out
+
+def dual_menu(name, data):
+    # Preserve the actual controls, their geometry and animation bindings.
+    # Suppress only the graphics whose options now live on display two.
+    out = bytearray(data)
+    if name == 'openingTitle':
+        if sha256(data).hexdigest() != 'ea64e4082debaa7d5cfa2b2083222aa5edee44327f046a9a1af72b44416b9da5':
+            raise ValueError('Expected E1 opening title')
+        hidden = {'T_Press_00'}
+    elif name == 'corseSelectUIGuide':
+        out = bytearray(enlarge_layout(name,data))
+        # Keep the HUD and pan arrows. Animation tracks still own the guide parents.
+        hidden = {'P_bLeft_030','T_guideViewLS_00','P_bCenter_05','T_guideViewC_00',
+                  'P_Right_05','T_guideViewR_00','P_bLeft_00','T_guideViewL_01'}
+    elif name == 'fileSelectBase':
+        out = bytearray(enlarge_layout(name,data))
+        hidden = {'T_title_00','P_copy_00','P_delete_00','T_copy_00','T_delete_01',
+                  'P_freeBase_00','P_freeLight_00','P_battleUPs_00','T_multiS_00','T_multi_00',
+                  'P_shadow_02','P_battleBase_00','P_battleLight','P_battleUPs',
+                  'T_multiS_01','T_multi_01','P_shadow_03','W_multiButton_00','W_multiCoin_00'}
+    else:
+        raise ValueError(name)
+    start = data.index(b'RLYT')
+    at = start+16
+    for _ in range(struct.unpack_from('>H', data, start+14)[0]):
+        kind,size = struct.unpack_from('>4sI',data,at)
+        if kind in (b'pic1',b'txt1',b'pan1',b'wnd1'):
+            pane = data[at+12:at+28].split(bytes(1))[0].decode('ascii')
+            if name=='fileSelectBase' and pane in ('N_fSB_00','N_buttonPos_00','N_back'):
+                y=struct.unpack_from('>f',out,at+40)[0]
+                struct.pack_into('>f',out,at+40,y+(-36 if pane=='N_fSB_00' else 36))
+            if pane in hidden:
+                hidden.remove(pane)
+                if pane in ('W_multiButton_00','W_multiCoin_00'):
+                    # E1 also uses these windows as the selection cursor anchors.
+                    # A hidden anchor leaves its shadow at the screen origin.
+                    struct.pack_into('>f',out,at+36,2048.0)
+                else:
+                    out[at+8] &= 254
+                    out[at+10] = 0
+                    struct.pack_into('>ff',out,at+60,0,0)
+        at += size
+    if hidden:
+        raise ValueError(hidden)
+    return out
