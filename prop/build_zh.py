@@ -13,6 +13,7 @@ parser.add_argument('--dual',action='store_true',help='Handheld layouts with onl
 parser.add_argument('--ui-font',type=Path,help='Optional local TTF for Chinese UI (Pillow and fontTools)')
 args=parser.parse_args()
 if args.dual:
+ import controller_art
  args.handheld=True
 e1=args.e1.resolve()
 us=e1/'files/US/EngUS'
@@ -76,6 +77,17 @@ for k,src in a.items():
  if missing:print(hex(k),missing)
  out[k]=v
 assert not set(''.join(map(plain,out.values())))-set.union(*fonts)-{'\n'}
+if args.dual:
+ # The automatic key glyph can show keyboard X while the animation
+ # points at handheld A. Both A and B are bound to jump in a stage.
+ assert controls(out[0x12c02])==[bytes.fromhex('001a080100020000')]
+ assert not set('按跳跃键发射！')-set.union(*fonts)
+ out[0x12c02]='按跳跃键发射！'.encode('utf-16-be')+bytes(2)
+ for mid in (0x12d00,0x12d05):
+  key=bytes.fromhex('001a080100020100')
+  assert controls(out[mid])==[key]
+  assert not set('X或Y')-set.union(*fonts)
+  out[mid]=out[mid].replace(key,'X或Y'.encode('utf-16-be'))
 arc=bytearray((us/'Message/Message.arc').read_bytes())
 start=arc.index(b'DAT1')+8
 end=arc.index(b'MID1')
@@ -94,6 +106,8 @@ write('Message/Message.arc',arc)
 assert msgs(dest)==out
 for f in (cn/'Font').glob('*.brfnt'):
  data=f.read_bytes()
+ if args.dual and f.name==controller_art.FONT:
+  data=controller_art.picture_font(data)
  if args.ui_font and f.name=='mj2d00_MessageFont_32_I4.brfnt':
   from message_font import replace_han
   data=replace_han(data,args.ui_font)
@@ -142,6 +156,13 @@ with zipfile.ZipFile(z,'x',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
   for f in sorted((e1/base).rglob('*')):
    if not f.is_file():continue
    rel=f.relative_to(e1)
+   if args.dual and rel.as_posix() in controller_art.PATHS:
+    archive.writestr(rel.as_posix(),controller_art.patch(f.stem,f.read_bytes()))
+    continue
+   if args.dual and rel.as_posix()=='files/Stage/01-41.arc':
+    from handheld_ui import castle_exit
+    archive.writestr(rel.as_posix(),castle_exit(f.read_bytes()))
+    continue
    if args.dual and rel.as_posix() in ('files/US/Layout/openingTitle/openingTitle.arc','files/Layout/fileSelectBase/fileSelectBase.arc',
                                       'files/Layout/corseSelectUIGuide/corseSelectUIGuide.arc'):
     from handheld_ui import dual_menu
@@ -154,7 +175,7 @@ with zipfile.ZipFile(z,'x',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
    if args.handheld:
     from handheld_ui import PATHS, enlarge_layout
     if rel.as_posix() in PATHS:
-     archive.writestr(rel.as_posix(),enlarge_layout(PATHS[rel.as_posix()],f.read_bytes()))
+     archive.writestr(rel.as_posix(),enlarge_layout(PATHS[rel.as_posix()],f.read_bytes(),dual=args.dual))
      continue
    replacement=Path('overlay')/rel
    archive.write(replacement if replacement.is_file() and dest in replacement.parents else f,rel.as_posix())

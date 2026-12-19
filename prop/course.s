@@ -124,12 +124,12 @@ lowBuffer:
  adrp x8,audioTable
  b afterBuffer
 
-// GameCube-style PAD masks. Preserve the world map's Wii A item shortcut.
+// GameCube-style PAD masks. Use menu bindings in the castle and during hint movies.
 faceJump:
  adrp x9,digital
  add x9,x9,:lo12:digital
- ldr w9,[x9,#40]
- cmp w9,#5
+ ldr w9,[x9,#92]
+ cmp w9,#1
  b.eq 1f
  and w9,w23,#0x100
  b afterJump
@@ -141,8 +141,8 @@ faceJump:
 faceRun:
  adrp x16,digital
  add x16,x16,:lo12:digital
- ldr w16,[x16,#40]
- cmp w16,#5
+ ldr w16,[x16,#92]
+ cmp w16,#1
  b.eq 1f
  tst w23,#0x600
  b afterRun
@@ -152,8 +152,8 @@ faceRun:
 faceExtra:
  adrp x11,digital
  add x11,x11,:lo12:digital
- ldr w11,[x11,#40]
- cmp w11,#5
+ ldr w11,[x11,#92]
+ cmp w11,#1
  and w11,w23,#0x800
  csel w11,wzr,w11,eq
  b afterExtra

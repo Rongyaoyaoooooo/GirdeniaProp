@@ -12,7 +12,7 @@
 #include <string.h>
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO,"PropGL",__VA_ARGS__)
 #define JNI(name) Java_com_wither_nsmbw_DdsRenderer_##name
-enum { SKY, FIELD, REPLAY, START, FILES, CORNER, HUD, COIN=8, STAR, EMPTY, CLOCK, FLAG, BAR, SHINE, PLAYERS, CAST, READY, MULTI, WAITING, JOIN, MAP, PLUMBER, GREEN, YELLOW, BLUE, RESERVE, CONTROLS=RESERVE+6, GLYPH=CONTROLS+5 };
+enum { SKY, FIELD, REPLAY, START, FILES, CORNER, HUD, CASTLE, COIN=8, STAR, EMPTY, CLOCK, FLAG, BAR, SHINE, PLAYERS, CAST, READY, MULTI, WAITING, JOIN, MAP, PLUMBER, GREEN, YELLOW, BLUE, RESERVE, CONTROLS=RESERVE+6, GLYPH=CONTROLS+5 };
 static const char chars[]="0123456789X-+WORLDPAUSE";
 typedef struct { GLuint id; int w,h,step,offset; } Texture;
 static _Thread_local struct {
@@ -23,7 +23,7 @@ static _Thread_local struct {
     GLuint program,buffer;
     GLint color,center;
     float opacity;
-    Texture tex[GLYPH+3*(sizeof(chars)-1)];
+    Texture tex[GLYPH+3*(sizeof(chars)-1)+1];
     int frames,last;
 } r;
 static GLuint shader(GLenum type,const char *source) {
@@ -222,7 +222,10 @@ JNIEXPORT jboolean JNICALL JNI(present)(JNIEnv *env,jclass cls,jintArray data) {
     else if(scene==13) {
         layer(MAP);
         if(v[18]) icon(PLUMBER+(v[5]&3),v[16],v[17]-20,51);
-    } else if(scene!=0) layer(SKY);
+    } else if(scene==16) layer(GLYPH+3*(sizeof(chars)-1));
+    else if(scene!=0) layer(SKY);
+    if(scene==14) layer(CASTLE);
+    if(scene==15) quad(CASTLE,0,248,960,168,0,1,168.f/720);
     if(scene!=5 && scene!=0) {
         buttons(v[21],v[22],v+25,v[14],v[15],scene);
         buttons(v[23],v[24],v+16,v[14],v[15],scene);

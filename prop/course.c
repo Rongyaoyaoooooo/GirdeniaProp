@@ -117,7 +117,7 @@ JNIEXPORT jint JNICALL Java_com_wither_nsmbw_CourseScreen_events(JNIEnv *env,jcl
 }
 JNIEXPORT jboolean JNICALL Java_com_wither_nsmbw_CourseScreen_choose(JNIEnv *env,jclass cls,jint screen,jint item) {
     if(!atomic_load(&enabled) || (screen>2 && atomic_load(&values[FADE])) || screen!=atomic_load(&values[SCREEN])) return JNI_FALSE;
-    if(item<0 || !(screen==13 ? item<208 : screen==4 ? item<=7 : screen==12 ? item==0 || item==7 : screen==11 ? item==7 : screen==9 ? item<=1 :
+    if(item<0 || !(screen==14 ? item<=4 || item==7 : screen==13 ? item<208 : screen==4 ? item<=7 : screen==12 ? item==0 || item==7 : screen==11 ? item==7 : screen==9 ? item<=1 :
         screen==7 || screen==8 || screen==10 ? (item==7 || (item<=3 && (screen!=10 || item))) :
         (screen==1 || screen==2) && item==7)) return JNI_FALSE;
     unsigned empty=0;
@@ -185,6 +185,16 @@ static void navigate(int *frame,u32 scene,u32 object,bool moving) {
     } else if(held) {
         held--;
     } else if(frames && --frames && screen==menu && !moving) {
+        if(menu==14) {
+            // WPAD 2, screen up/down/left/right and 1. Never write a
+            // selection into the setup layouts from the castle.
+            static const u32 buttons[]={0x100,2,1,8,4};
+            mask=target==7 ? 0x200 : buttons[target];
+            held=3;
+            frames=0;
+            atomic_store(stats+7,mask);
+            return;
+        }
         if(menu>=7) {
             // Only the current, settled E1 object may receive a tap. Let its
             // normal WPAD handler validate availability and run animations.
@@ -372,13 +382,27 @@ static void reserveFrame(int *v,u32 scene,u32 mode,const u32 *cpu,u32 sda) {
     bool pressed=minus && !held;
     held=minus;
     unsigned requested=atomic_exchange(&useRequest,0);
-    if(scene!=5 || mode==2 || mode==3) reserveCourse=reserve=0;
+    // A goal can span several frames without a timer, followed by the map
+    // and a life card. Keep only the item, never an in-flight request.
+    static bool cleared;
+    if(scene==10 || scene==6 || scene==8 || (scene==5 && (mode==2 || mode==3))) {
+        reserveCourse=reserve=0;
+        cleared=false;
+    } else if(scene!=5 || mode!=0 || v[SCREEN]==14 || v[SCREEN]==16) {
+        if(reserveCourse && !cleared) reserve=0;
+        reserveCourse=0;
+        cleared=false;
+    }
+    if(reserveCourse && sda && reserve) {
+        u32 mgr=word(sda-0x59ec);
+        if(guestPane(mgr) && word(mgr+4)==1) cleared=true;
+    }
     if(!v[COURSE] || v[FADE] || reserveCourse!=(unsigned)v[COURSE]) delivery=storeCue=0;
     if(!v[COURSE]) return;
     if(reserveCourse!=(unsigned)v[COURSE]) {
+        if(reserveCourse && !cleared) reserve=0;
         reserveCourse=v[COURSE];
-        reserve=0;
-        return;
+        cleared=false;
     }
     if(!reserve) return;
     if(storeCue && !v[PAUSED] && --storeCue==0) reserveSound(cpu,185);
@@ -574,6 +598,25 @@ static void sample(u32 sda,u32 *cpu) {
         atomic_store(&command,0);
         atomic_store(stats+7,0);
     }
+    u32 info=scene==5 && sda ? word(sda-0x54b8) : 0;
+    u32 course=info ? word(info+0x120c) : 0;
+    // E1 01-41 is the castle lobby. Mode 4 plays a recorded input stream.
+    bool castle=scene==5 && mode==0 && (course>>16)==40;
+    unsigned room=(course>>16)&255;
+    bool house=scene==5 && mode==0 && (course>>24)<9 && room>=25 && room<=28;
+    if(house) {
+        v[SCREEN]=16;
+        v[AREA]=(course>>16)+0x101;
+        v[POSITION]=(course>>8)&255;
+        u32 type=word(0x80354e60);
+        if(type<4) {
+            v[SAVED]=portraitIndex(type);
+            v[LIVES]=word(0x80354e90+type*4);
+        }
+    }
+    if(castle) v[SCREEN]=14;
+    if(scene==5 && mode==4) v[SCREEN]=15;
+    atomic_store(stats+13,scene==5 && !castle && mode!=4);
     if(scene==3) {
         sampleWorld(v,sda,tick);
         worldInput(v);
@@ -587,10 +630,8 @@ static void sample(u32 sda,u32 *cpu) {
         last=v[SCREEN];
         __android_log_print(ANDROID_LOG_INFO,"CourseScreen","screen=%d scene=%u mode=%u",last,scene,mode);
     }
-    if (!bridge && scene == 5 && mode != 2 && mode != 3 && sda) {
+    if (!bridge && scene == 5 && mode==0 && !castle && !house && sda) {
         u32 timer = word(0x8042a070);
-        u32 info = word(sda-0x54b8);
-        u32 course = info ? word(info+0x120c) : 0;
         unsigned world = course>>24, stage = (course>>16)&255;
         u32 bg = word(0x80429dd0);
         if (info && timer && bg && world<9 && stage<42) {

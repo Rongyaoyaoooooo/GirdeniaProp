@@ -51,6 +51,9 @@ final class WiiLayout {
                     } else if (format==2) { // IA4
                         int q=b.get(ptr+n)&255;
                         color=((q>>4)*17<<24) | (q&15)*0x111111;
+                    } else if (format==3) { // IA8, alpha then intensity
+                        int q=u16(b,ptr+2*n);
+                        color=((q>>8)<<24) | (q&255)*0x010101;
                     } else if (format==4) { // RGB565
                         int q=u16(b,ptr+2*n);
                         color=0xff000000 | ((q>>11)*255/31<<16) | (((q>>5)&63)*255/63<<8) | (q&31)*255/31;

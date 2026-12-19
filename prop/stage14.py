@@ -122,6 +122,29 @@ handheld='--handheld' in sys.argv[3:]
 dual='--dual' in sys.argv[3:]
 if dual:
     assert handheld
+    replace('res/values/strings.xml','>NSMBW DDS<','>新超级马力欧兄弟Wii<')
+    if '--icon' in sys.argv[3:]:
+        icon=Path(sys.argv[sys.argv.index('--icon')+1])
+        if icon.read_bytes()[:8]!=bytes.fromhex('89504e470d0a1a0a'):
+            raise ValueError('Expected PNG artwork')
+        draw=stage/'res/drawable'
+        draw.mkdir(exist_ok=True)
+        shutil.copyfile(icon,draw/'propeller_item.png')
+        (draw/'prop_sky.xml').write_text("""<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="90" android:startColor="#1396ED" android:centerColor="#56D9FF" android:endColor="#2374EB"/>
+</shape>""",encoding='utf8')
+        (draw/'prop_foreground.xml').write_text("""<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="24%">
+    <bitmap android:src="@drawable/propeller_item" android:gravity="fill" android:filter="true"/>
+</inset>""",encoding='utf8')
+        replace('res/mipmap-anydpi-v26/ic_launcher.xml','@color/ic_launcher_background','@drawable/prop_sky')
+        replace('res/mipmap-anydpi-v26/ic_launcher.xml','@mipmap/ic_launcher_foreground','@drawable/prop_foreground')
+    # MapStep: both direct and slow memory paths use only the first
+    # three stock buttons. Leave the original animation tables intact.
+    imm(0x1c33ca8,'89008052',3)
+    imm(0x1c33ef0,'89008052',3)
+    order=struct.pack('<5I',0,1,2,4,3)
+    assert b.find(order)==b.rfind(order)==0xc8f670
+    b[0xc8f670:0xc8f684]=struct.pack('<5I',0,1,2,3,4)
     # Use the unextended E1 pause and map layouts. Leave the runtime's
     # language adapter, input, key caps and native tap navigation intact.
     replace(j+'GameActivity.java','            Os.setenv("WIICOMPILED_RUNTIME_DIR",',
@@ -235,6 +258,8 @@ if dual:
     # NetplayUi::Draw only. Remove the file toolbar and its focus,
     # suppress both fallback settings buttons and their input regions.
     for site,old,value in ((0x1bda1c0,'faa9fc97',0), (0x1bda198,'fbacfc97',0),
+                           # Skip the matching window expansion in Draw as well.
+                           (0x1bda898,'37580194',1), (0x1bdacd8,'1d570194',1),
                            (0x1bdce88,'bb4e0194',1), (0x1bdced0,'9f4e0194',1)):
         assert b[site:site+4].hex()==old
         emit(site,0x52800000 | (value<<5))  # mov w0, #value

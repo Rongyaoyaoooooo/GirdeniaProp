@@ -20,6 +20,8 @@ handheld:
  readGuest
  cmp w0,#2
  b.eq .Lreset
+ cmp w0,#4
+ b.eq .Lreset
  // PauseManager sets the byte at SDA -0x56a0 until pause-off finishes.
  // Reuse the exact scale without advancing either timer or reading actors.
  ldr w0,[x19,#52]

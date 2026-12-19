@@ -1,4 +1,4 @@
-# RG DDS 双屏版 test51 构建与中文导入
+# RG DDS 双屏版 test55 构建与中文导入
 
 第 1、2 节给出当前双屏构建步骤。第 3 节说明上游源码路径，第 4 节起按版本记录改动和当时的测试结果。两个脚本均需指定 `--dual`。只用 `--handheld` 对应 test18，两个开关都省略对应 test14。
 
@@ -28,13 +28,13 @@ keytool -genkeypair -keystore "$out\prop.jks" -alias prop -keyalg RSA -keysize 3
 & "$tools\apksigner.bat" verify --verbose "$out\GirdeniaProp.apk"
 ```
 
-本地验证中，test51 未签名 APK 的 32 个文件与实测包中对应条目的内容逐字节一致。可对照解包后的 SHA256，工具链版本变化可能影响 Java 和资源输出。
+本地验证中，test55 带本地图标的未签名 APK 的 35 个文件与签名包中对应条目的内容逐字节一致。可对照解包后的 SHA256，工具链版本变化可能影响 Java 和资源输出。
 
 | 文件 | SHA256 |
 |---|---|
-| lib/arm64-v8a/libmain.so | `d2e580878cd754627d8641c1268fb90d1f37f164492c279c7bd847d3b6aefd91` |
-| lib/arm64-v8a/libcourse.so | `086cc71ece7cdba90857e612d32cb1f646304b81861dd1f2ecf2e5e6a50b96b4` |
-| classes.dex | `0c740d2a91cfde2e90be5428b6dd3336087c086ad587b3788237f487f65baa76` |
+| lib/arm64-v8a/libmain.so | `ab8013da53912d48fd56452537d1d83b9852b7adf296c3c8044f3b5970a82b47` |
+| lib/arm64-v8a/libcourse.so | `ff6622c1979fe6da131482030ef405b01a2ad6ba3a7c2971255eaba0799b07b5` |
+| classes.dex | `eaa2a9d27b0bdada3142a459064d42c96a1cddda2a107f78a5e3186fe9a7aa97` |
 
 ## 2. 双屏布局与中文导入
 
@@ -57,7 +57,7 @@ try {
 
 1. 在 RG DDS 安装签名后的 APK。新安装可从启动器导入 `import.zip`。也可在游戏目录尚未创建时，把它放在应用外部文件目录，启动时自动导入。该 ZIP 含完整游戏数据，仅供本地使用。
 2. 默认应用外部文件目录为 `/sdcard/Android/data/com.wither.nsmbw.rgdds/files/`。将可选的 `ui.ddsfont` 放在这里，和 `game/`、`Saves/` 同级。游戏目录内的路径和文件大小参与存档键计算，请勿把字库放进 `game/`。
-3. 旧版用户先备份 `Saves/` 和原游戏数据，再用同一密钥签名并覆盖安装。从 test18 升级还需重新导入双屏布局。使用自定义字体且字库早于 test50 时，需同步更新字库。test50 升级 test51 只需更新 APK。
+3. 旧版用户先备份 `Saves/` 和原游戏数据，再用同一密钥签名并覆盖安装。从 test18 升级还需重新导入双屏布局。使用自定义字体且字库早于 test50 时，需同步更新字库。test53 增加城堡用字，覆盖更新 APK 和游戏目录旁的 ui.ddsfont 即可。旧字库缺字时使用游戏消息字体。从 test53 升级 test54 还要同步下方第 37 节所列的两份导入文件。从 test54 升级 test55 请按第 38 节更新。
 
 ### 路线自检
 
@@ -292,3 +292,36 @@ E1 的滴落转场从布局窗格 Y 位移 490 到 10 计算覆盖范围，下�
 ## 34. test51 标题斜纹滚动
 
 下屏标题和待机演示共用单调时钟，斜纹向右下方移动，每 3 秒滚过一个纹距。背景多缓存一个纹距，GLES 平移采样窗口，Canvas 使用相同偏移。渐变和提示位置不随条纹滚动。沿用 test50 字库，只需更新 APK。
+
+## 35. test52 桌面名称与图标
+
+双屏版显示名改为「新超级马力欧兄弟Wii」。在第 1 节构建命令中追加 `--icon "$out\propeller.png"`，可将本地透明 PNG 放入蓝色渐变自适应图标，未提供时沿用上游图标。实机使用自备游戏 stockItem.arc 的 im_propeller_02.tpl。包名和存档位置不变。
+
+Thor Home 中长按图标进入「编辑图标」，从「更换上屏」选择本地透明标题图，再到「调整上屏封面」设为居中 80%。从「此应用的音乐」导入本地 FLAC 并选中「应用音乐」。这两项由桌面单独保存，不随 APK 安装。
+
+## 36. test53 菜单、过关储备与藏宝影片
+
+双屏版禁用设置入口时，大地图菜单改按原有四项循环，避免「中断」下一项访问不存在的第 5 组按钮动画。跳过运行时为设置按钮预留的空行，关卡暂停窗口和大地图菜单恢复原始间距。
+
+正常触旗后只在当前游戏进程内保留储备，跨大地图和关卡准备画面传递，取消尚未完成的投放。返回标题或重新选档时清空，不写入 Wii 存档。
+
+桃花公主城堡大厅（01-41）和藏宝影片回放（模式 4）不显示关卡下屏。大厅沿用菜单键位，下屏方向键、确定、返回分别发出横握方向、2、1。影片的选择、星星币花费和播放仍由游戏处理。
+
+## 37. test54 大地图三项菜单与藏宝房间出口
+
+双屏版大地图菜单保留星星币、更改人数和中断。导航上下循环，移除返回标题画面一行，窗口缩短 86 个布局单位。返回提示同步调整了七段动画。
+
+在 5:3 视野下，01-41 的画面边界将角色挡在原有出口前。只将本房间的 179 号出口（AC_NEXTGOTO_BLOCK）从 X=560 移到 X=592，保留原来的地图返回流程和镜头参数。
+
+升级时用新版双屏导入脚本重新生成资源，同步安装 APK 和导入包内的 `files/Layout/corseSelectMenu/corseSelectMenu.arc`、`files/Stage/01-41.arc`。两份文件大小不变，均由本地 E1 数据生成。
+
+## 38. test55 掌机提示与奖励屋
+
+双屏导入用 Pillow 将 `prop/rgdds/` 内的掌机插图写进本地 E1 资源。保留原版 BRLAN 动画、手部图层、残影和闪烁节奏。大炮教学指示 A 键，文字使用「按跳跃键发射！」。双屏关卡的默认 A 和 B 均为跳跃。翻牌教学按默认键位提示 X 或 Y。
+
+从 test54 升级需更新 APK 和下列文件。重新生成导入包后，从包内按原路径同步到 `game/`。使用自选字体时同时更新与 `game/` 同级的 `ui.ddsfont`。
+
+- `files/Layout/<名称>/<名称>.arc` 对应 fukidashiInfo、miniGameCannon、characterChange、controllerInformation、extensionControllerYokomochi 和 easyPairing。
+- `files/US/EngUS/Font/mj2d00_PictureFont_32_RGBA8.brfnt` 和 `files/US/EngUS/Message/Message.arc`。
+
+九个世界的 26 至 29 号奖励屋使用独立下屏。读取房间内第二个区域的机关区分大炮和翻牌，单区域宝箱房显示无敌星。下屏保留角色与命数，隐藏普通关卡进度、倒计时、星星币和储备操作。房间文件无需修改。

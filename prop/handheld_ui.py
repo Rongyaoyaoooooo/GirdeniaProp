@@ -20,7 +20,7 @@ LAYOUTS = {
 PATHS = {f'files/Layout/{name}/{name}.arc': name for name in LAYOUTS}
 
 
-def enlarge_layout(name, data):
+def enlarge_layout(name, data, *, dual=False):
     digest, factors = LAYOUTS[name]
     if sha256(data).hexdigest() != digest:
         raise ValueError(f'Expected original E1 {name}.arc')
@@ -30,6 +30,18 @@ def enlarge_layout(name, data):
     pending = factors.copy()
     for _ in range(struct.unpack_from('>H', data, start + 14)[0]):
         kind, size = struct.unpack_from('>4sI', data, offset)
+        if dual and name=='corseSelectMenu' and kind in (b'pan1',b'pic1',b'wnd1'):
+            # Retain the fourth pane for E1 animation registration. Move
+            # its whole subtree, the divider and the footer out of view.
+            key=data[offset+12:offset+28].split(bytes(1))[0]
+            if key in (b'P_SBBase_04',b'P_line_00',b'P_winbg_00'):
+                struct.pack_into('>f',out,offset+36,2048.)
+            elif key in (b'P_winbg_01',b'W_corseSelect_01'):
+                height=struct.unpack_from('>f',data,offset+72)[0]
+                struct.pack_into('>f',out,offset+72,height-86.)
+            elif key in (b'N_corseSelect_01',b'N_back'):
+                y=struct.unpack_from('>f',data,offset+40)[0]
+                struct.pack_into('>f',out,offset+40,y+(-43 if key==b'N_corseSelect_01' else 43))
         if kind == b'pan1':
             pane = data[offset+12:offset+28].split(b'\0')[0].decode('ascii')
             if pane in pending:
@@ -37,9 +49,38 @@ def enlarge_layout(name, data):
                 x, y = struct.unpack_from('>ff', data, offset + 60)
                 struct.pack_into('>ff', out, offset + 60, x * scale, y * scale)
         offset += size
+    if dual and name=='corseSelectMenu':
+        # E1's seven animation clips override N_back's authored Y.
+        pos=0
+        for _ in range(7):
+            pos=data.index(b'N_back'+bytes(14),pos,start)
+            if data[pos+32:pos+36]!=b'RLPA' or data[pos+44:pos+47]!=bytes((0,1,2)):
+                raise ValueError('Unexpected N_back translation')
+            count=struct.unpack_from('>H',data,pos+48)[0]
+            for key in range(count):
+                at=pos+60+12*key
+                y=struct.unpack_from('>f',data,at)[0]
+                if y not in (-183.,-210.):
+                    raise ValueError('Unexpected back prompt position')
+                struct.pack_into('>f',out,at,y+43.)
+            pos+=20
     if pending:
         raise ValueError(f'Missing panes in {name}: {list(pending)}')
     return out
+
+def castle_exit(data):
+    # E1 course1.bin block 7. The fixed 5:3 camera stops P1 at X=592.75.
+    # Bring only the native walk-out AC_NEXTGOTO_BLOCK two tiles inside the zone.
+    if sha256(data).hexdigest()!='c6343d18dad34177d05a5b341ccfb9f5e0c7686f2e4cd799df4ebdd8e9817bc6':
+        raise ValueError('Expected original E1 01-41.arc')
+    course=struct.unpack_from('>I',data,0x3c)[0]
+    start,size=struct.unpack_from('>II',data,course+7*8)
+    records=range(course+start,course+start+size-4,16)
+    trigger,=(p for p in records if struct.unpack_from('>HHH',data,p)==(179,560,512))
+    out=bytearray(data)
+    struct.pack_into('>H',out,trigger+2,592)
+    return out
+
 
 def dual_menu(name, data):
     # Preserve the actual controls, their geometry and animation bindings.

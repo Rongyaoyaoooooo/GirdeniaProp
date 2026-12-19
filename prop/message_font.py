@@ -60,7 +60,7 @@ def replace_han(src, face):
 def menu_glyphs(face):
     """A small coverage atlas for larger touch controls, indexed by Unicode."""
     from PIL import Image, ImageDraw, ImageFont
-    chars=sorted(set('文件选择存档自由模式金币对战删除复制返回连接人数角色重新开始游戏准备完成马力欧路易吉黄蓝奇诺比奥等待加入菜单查看地图物品世界触摸屏幕或按'))
+    chars=sorted(set('文件选择存档自由模式金币对战删除复制返回连接人数角色重新开始游戏准备完成马力欧路易吉黄蓝奇诺比奥等待加入菜单查看地图物品世界触摸屏幕或按确定藏宝影片之家大炮挑战翻牌配对无敌星向上进门倾斜瞄准靠近宝箱'))
     font=ImageFont.truetype(str(face),88)
     out=bytearray(b'DDS1')
     for c in chars:

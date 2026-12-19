@@ -9,7 +9,7 @@ import java.util.Map;
 // Lower-screen controls only. The game owns navigation and save operations.
 final class FileView {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-    private final Bitmap[] names=new Bitmap[30];
+    private final Bitmap[] names=new Bitmap[39];
     private static boolean heading(int i) { return i==10 || i==11 || i==12 || i==16 || i==21; }
     private final Bitmap[] numbers=new Bitmap[4];
     final Bitmap[] faces;
@@ -25,7 +25,7 @@ final class FileView {
         if(!file.isFile()) return glyphs;
         try {
             java.nio.ByteBuffer b=WiiLayout.load(file);
-            if(b.getInt()!=0x44445331 || b.remaining()%(96*96+2)!=0 || b.remaining()>(96*96+2)*96) return glyphs;
+            if(b.getInt()!=0x44445331 || b.remaining()%(96*96+2)!=0 || b.remaining()>(96*96+2)*112) return glyphs;
             int[] data=new int[96*96];
             while(b.hasRemaining()) {
                 char ch=b.getChar();
@@ -58,7 +58,7 @@ final class FileView {
         for(int i=0;i<4;i++) {
             numbers[i]=new CourseScreen.Letter(latin,(char)('1'+i),digits).variants[2];
         }
-        String[] labels={"存档","存档","存档","自由模式","金币对战","删除","复制","返回","","","文件选择","人数选择","角色选择","马力欧","重新开始","开始游戏","准备完成","人","路易吉","黄奇诺比奥","蓝奇诺比奥","等待加入","加入","菜单","查看地图","物品","世界选择","触摸屏幕或按","开始","返回"};
+        String[] labels={"存档","存档","存档","自由模式","金币对战","删除","复制","返回","","","文件选择","人数选择","角色选择","马力欧","重新开始","开始游戏","准备完成","人","路易吉","黄奇诺比奥","蓝奇诺比奥","等待加入","加入","菜单","查看地图","物品","世界选择","触摸屏幕或按","开始","返回","确定","藏宝影片","奇诺比奥之家","大炮挑战","翻牌配对","无敌星","向上进门","倾斜瞄准","靠近宝箱"};
         for(int i=0;i<labels.length;i++) {
             int h=i>=27?72:(i==19 || i==20)?40:i<3?64:i<5?54:heading(i)?62:i==8?42:48;
             Bitmap fill=bitmap(i>=27?labels[i].length()*65+20:i<3?218:i<5?240:heading(i)?265:labels[i].length()>2?218:120,88);
@@ -166,6 +166,53 @@ final class FileView {
                 c.restore();
             }
         }
+    }
+    private static final int[][] CASTLE_KEYS={
+        {1,480,241,86,65},{2,480,396,86,65},{3,276,318,86,65},{4,684,318,86,65},
+        {7,264,590,192,76},{0,696,590,192,76}};
+    static int castleHit(float x,float y) {
+        for(int[] k:CASTLE_KEYS)
+            if(Math.abs(x-k[1])<=k[3] && Math.abs(y-k[2])<=k[4]) return k[0];
+        return -1;
+    }
+    static void castleBounds(int id,RectF rect) {
+        for(int[] k:CASTLE_KEYS) if(id==k[0])
+            rect.set(k[1]-k[3],k[2]-k[4],k[1]+k[3],k[2]+k[4]);
+    }
+    private Bitmap castle;
+    synchronized Bitmap castlePanel() {
+        if(castle!=null) return castle;
+        Bitmap panel=bitmap(960,720);
+        Canvas c=new Canvas(panel);
+        c.drawBitmap(names[31],480-names[31].getWidth()/2,64,p);
+        Path arrow=new Path();
+        arrow.moveTo(0,-24); arrow.lineTo(36,18); arrow.lineTo(-36,18); arrow.close();
+        Paint key=new Paint(Paint.ANTI_ALIAS_FLAG);
+        key.setStrokeJoin(Paint.Join.ROUND);
+        key.setStrokeWidth(10);
+        key.setStyle(Paint.Style.FILL_AND_STROKE);
+        for(int[] k:CASTLE_KEYS) {
+            castleBounds(k[0],bounds);
+            boolean direction=k[0]>=1 && k[0]<=4;
+            c.drawBitmap(plates[direction?0:1],null,bounds,p);
+            if(direction) {
+                c.save();
+                c.translate(k[1],k[2]-6);
+                c.rotate(k[0]==1?0:k[0]==2?180:k[0]==3?-90:90);
+                key.setColor(0xff204969);
+                c.drawPath(arrow,key);
+                key.setColor(0xff49b6ff);
+                key.setStyle(Paint.Style.FILL);
+                c.drawPath(arrow,key);
+                key.setStyle(Paint.Style.FILL_AND_STROKE);
+                c.restore();
+            } else {
+                Bitmap label=names[k[0]==7?29:30];
+                c.drawBitmap(label,k[1]-label.getWidth()/2,k[2]-48,p);
+            }
+        }
+        castle=panel;
+        return panel;
     }
     Bitmap name(int i) { return names[i]; }
     void bounds(int[] frame,int i) {

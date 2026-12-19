@@ -230,6 +230,7 @@ final class CourseScreen implements Runnable {
     static boolean uploadTextures() {
         if(art==null || landscape==null || files==null) return false;
         DdsRenderer.texture(0,landscape.sky);
+        DdsRenderer.texture(7,files.castlePanel());
         DdsRenderer.texture(1,landscape.field);
         DdsRenderer.texture(2,landscape.replay);
         DdsRenderer.texture(3,landscape.prompt);
@@ -268,6 +269,42 @@ final class CourseScreen implements Runnable {
         for(int i=0;i<chars.length();i++) DdsRenderer.glyph(i,art.letters.get(chars.charAt(i)));
         return true;
     }
+    private static void houseIcon(Canvas c,Bitmap b,int x,int y,int h,Paint p) {
+        float w=(float)h*b.getWidth()/b.getHeight();
+        c.drawBitmap(b,null,new RectF(x-w/2,y-h/2,x+w/2,y+h/2),p);
+    }
+    static void drawHouse(Canvas c,int[] v) {
+        int kind=art.houseKind(v[9]);
+        int tint=kind==0?0xff299e53:kind==1?0xffdb4344:0xffe69815;
+        Paint p=new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG);
+        c.drawBitmap(landscape.sky,0,0,p);
+        Panel.frame(c,184,60,592,114,57,0xbb102e50);
+        houseIcon(c,files.name(32),480,117,92,p);
+        Panel.frame(c,146,222,668,300,42,0x55305580);
+        Panel.frame(c,146,212,668,300,42,0xffffffff);
+        Panel.frame(c,154,220,652,284,35,tint);
+        houseIcon(c,files.name(33+kind),480,287,88,p);
+        if(kind==0) {
+            houseIcon(c,art.device,363,410,130,p);
+            Panel.drawLabel(c,"1UP",573,410,103,1,new RectF(),p);
+        } else if(kind==1) {
+            for(int i=0;i<3;i++) {
+                int x=320+160*i;
+                Panel.frame(c,x-62,345,124,130,20,0xfffeefcc);
+                houseIcon(c,art.reserve[i],x,410,96,p);
+            }
+        } else houseIcon(c,art.powerStar,480,410,125,p);
+        boolean hint=kind!=1 || v[8]==0;
+        Panel.frame(c,hint?207:353,564,hint?546:254,102,51,0xcf102e50);
+        int x=hint?273:419;
+        houseIcon(c,art.heads[v[6]&3],x,615,76,p);
+        Panel.drawLabel(c,"×"+v[2],x+105,615,62,0,new RectF(),p);
+        if(hint) {
+            Panel.frame(c,453,583,3,64,1,0x77ffffff);
+            houseIcon(c,files.name(kind==2?38:v[8]==0?36:37),599,615,78,p);
+        }
+    }
+
     private static final class Panel extends SurfaceView implements SurfaceHolder.Callback {
         final int[] v=new int[23];
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -338,6 +375,9 @@ final class CourseScreen implements Runnable {
             if(fx==null || target<0) return;
             float radius=30;
             if(v[0]!=0) highlightBox.set(625,335,936,531);
+            else if(v[12]==14) {
+                FileView.castleBounds(target,highlightBox);
+            }
             else if(v[12]==13 && world!=null) {
                 world.pressBounds(target,highlightBox);
                 radius=target<9 || target>=16?80:19;
@@ -359,6 +399,11 @@ final class CourseScreen implements Runnable {
                 float x=e.getX()*960/getWidth(), y=e.getY()*720/getHeight();
                 return v[22]!=0 && x>=625 && x<=936 && y>=330 && y<=540 ? 40 : -1;
             }
+            if(v[12]==14) {
+                float x=e.getX()*960/getWidth(), y=e.getY()*720/getHeight();
+                return FileView.castleHit(x,y);
+            }
+            if(v[12]==15 || v[12]==16) return -1;
             if(menuPage!=0 && state[24]==0) return -1;
             if(v[12]==13) return world==null?-1:world.hit(v,e.getX()*960/getWidth(),e.getY()*720/getHeight());
             return files!=null ? files.hit(v[12],e.getX()*960/getWidth(),e.getY()*720/getHeight()) : -1;
@@ -574,6 +619,9 @@ final class CourseScreen implements Runnable {
                 else if(landscape!=null) c.drawBitmap(landscape.sky,0,0,p);
                 else TitleView.fallback(c,v[12]);
                 if(landscape!=null && files!=null) {
+                    if(v[12]==16 && art!=null) drawHouse(c,v);
+                    if(v[12]==14) c.drawBitmap(files.castlePanel(),0,0,p);
+                    if(v[12]==15) c.drawBitmap(files.name(31),480-files.name(31).getWidth()/2,312,p);
                     int highlight=target>=0 && touchScene==v[12]?target:(lastPage==v[12] && now-lastFileTap<140?tapped:cursor);
                     buttons(c,previousPage,state[22],previousCursor,now);
                     buttons(c,menuPage,state[24],highlight,now);
@@ -706,10 +754,37 @@ final class CourseScreen implements Runnable {
             WiiLayout.Image img=WiiLayout.tpl(files.get(key+".tpl"));
             return Bitmap.createBitmap(img.pixels,img.w,img.h,Bitmap.Config.ARGB_8888);
         }
+        final File stages;
+        final Bitmap powerStar,device;
+        private int lastRoom,kind;
+        synchronized int houseKind(int room) {
+            if(lastRoom==room) return kind;
+            lastRoom=room;
+            int world=room>>8, stage=room&255;
+            kind=stage==26?0:stage==28 || (stage==29 && (world==4 || world==7))?2:1;
+            // The same map node number can lead to different games. Inspect
+            // course2 sprite records once per room, outside the emulation loop.
+            try {
+                String name=String.format(java.util.Locale.ROOT,"%02d-%02d.arc",world,stage);
+                ByteBuffer b=WiiLayout.archive(new File(stages,name)).get("course2.bin");
+                if(b==null) return kind=2;
+                int at=b.getInt(56),size=b.getInt(60);
+                if(at>=0 && size>=4 && at<=b.limit()-size)
+                    for(int i=0;i<=size-16;i+=16) {
+                        int sprite=b.getShort(at+i)&65535;
+                        if(sprite==202) return kind=0;
+                        if(sprite==430) return kind=1;
+                    }
+            } catch(IOException | RuntimeException ignored) {}
+            return kind;
+        }
         Art(File root) throws IOException {
+            stages=new File(root,"files/Stage");
             File layout=new File(root,"files/Layout");
             Map<String,ByteBuffer> hud=WiiLayout.archive(new File(layout,"gameScene/gameScene.arc"));
             Map<String,ByteBuffer> items=WiiLayout.archive(new File(layout,"stockItem/stockItem.arc"));
+            powerStar=texture(items,"im_star_02");
+            device=texture(WiiLayout.archive(new File(layout,"miniGameCannon/miniGameCannon.arc")),"Im_remoconNormal_02");
             String[] names={"kinoko","fireFlower","propeller","penguin","mameKinoko","iceFlower"};
             for(int i=0;i<names.length;i++) reserve[i]=TitleView.read(items,names[i]);
             heads=files!=null?files.faces:FileView.loadFaces(hud);

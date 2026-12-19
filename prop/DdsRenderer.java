@@ -19,7 +19,8 @@ final class DdsRenderer implements Runnable {
     private boolean queued,stopped;
     private boolean connected;
     private boolean assetsReady;
-    private Bitmap map;
+    private Bitmap map,house;
+    private int houseKey=-1;
     private int revision;
     private final java.util.function.Consumer<DdsRenderer> failed;
     DdsRenderer(Surface surface,java.util.function.Consumer<DdsRenderer> failed) {
@@ -51,6 +52,15 @@ final class DdsRenderer implements Runnable {
         if(drawing[12]==13 && CourseScreen.world!=null) {
             if(map==null) map=Bitmap.createBitmap(960,720,Bitmap.Config.ARGB_8888);
             revision=CourseScreen.world.prepare(drawing,map,revision);
+        }
+        if(drawing[12]==16) {
+            int key=((drawing[9]*256+drawing[8])*4+drawing[6])*256+drawing[2];
+            if(houseKey!=key) {
+                if(house==null) house=Bitmap.createBitmap(960,720,Bitmap.Config.ARGB_8888);
+                CourseScreen.drawHouse(new android.graphics.Canvas(house),drawing);
+                texture(37+3*23,house);
+                houseKey=key;
+            }
         }
         if(!present(drawing)) {
             close();
