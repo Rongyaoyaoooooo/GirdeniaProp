@@ -125,8 +125,12 @@ if dual:
     replace('res/values/strings.xml','>NSMBW DDS<','>新超级马力欧兄弟Wii<')
     if '--icon' in sys.argv[3:]:
         icon=Path(sys.argv[sys.argv.index('--icon')+1])
-        if icon.read_bytes()[:8]!=bytes.fromhex('89504e470d0a1a0a'):
+        png=icon.read_bytes()
+        if png[:8]!=bytes.fromhex('89504e470d0a1a0a') or png[12:16]!=b'IHDR' or len(png)<24:
             raise ValueError('Expected PNG artwork')
+        width,height=struct.unpack_from('>II',png,16)
+        if width!=height or not width:
+            raise ValueError('Expected square icon artwork, got %dx%d' % (width,height))
         draw=stage/'res/drawable'
         draw.mkdir(exist_ok=True)
         shutil.copyfile(icon,draw/'propeller_item.png')

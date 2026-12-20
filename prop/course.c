@@ -318,6 +318,27 @@ static void reserveSound(const u32 *cpu,unsigned cue) {
     startSystemSe(call);
 }
 static u32 reserve, reserveCourse;
+// E1 dMj2dGame_c. Keep the extension in the slot before its CRC at
+// +0x97c. Never claim a nonzero word from another mod or a newer format.
+static u32 reserveOwner, reserveSaved;
+static u32 reserveAddress(u32 sda) {
+    u32 mgr=sda?word(sda-0x5640):0, header;
+    if(!guestPane(mgr) || !read32(mgr+0x24,&header)) return 0;
+    unsigned slot=(header>>8)&255;
+    if(slot>=3) return 0;
+    u32 file=mgr+0x6c0+slot*0x980;
+    return word(file)>>24==14 ? file+0x978 : 0;
+}
+static u32 unpackReserve(u32 raw) {
+    return raw>=0x44445301 && raw<=0x44445306 ? raw&255 : 0;
+}
+static void syncReserve(u32 address) {
+    u32 raw;
+    if(!address || address!=reserveOwner || reserveSaved==reserve ||
+       !writeWord || !read32(address,&raw) || (raw && !unpackReserve(raw))) return;
+    u32 next=reserve ? 0x44445300|reserve : 0;
+    if(writeWord(address,next) && word(address)==next) reserveSaved=reserve;
+}
 enum { FLIGHT_TICKS=15 };
 static unsigned delivery,storeCue;
 static float propellerY;
@@ -385,11 +406,21 @@ static void reserveFrame(int *v,u32 scene,u32 mode,const u32 *cpu,u32 sda) {
     // A goal can span several frames without a timer, followed by the map
     // and a life card. Keep only the item, never an in-flight request.
     static bool cleared;
+    u32 address=(reserveCourse || v[COURSE]) ? reserveAddress(sda) : 0;
+    if(reserveOwner && address && address!=reserveOwner) {
+        reserveOwner=reserveCourse=reserve=delivery=storeCue=0;
+        cleared=false;
+        requested=0;
+    }
     if(scene==10 || scene==6 || scene==8 || (scene==5 && (mode==2 || mode==3))) {
         reserveCourse=reserve=0;
+        reserveOwner=0;
         cleared=false;
     } else if(scene!=5 || mode!=0 || v[SCREEN]==14 || v[SCREEN]==16) {
         if(reserveCourse && !cleared) reserve=0;
+        syncReserve(address);
+        if(reserveOwner) reserve=0; // next entry reads its own file
+        reserveOwner=0;
         reserveCourse=0;
         cleared=false;
     }
@@ -401,9 +432,18 @@ static void reserveFrame(int *v,u32 scene,u32 mode,const u32 *cpu,u32 sda) {
     if(!v[COURSE]) return;
     if(reserveCourse!=(unsigned)v[COURSE]) {
         if(reserveCourse && !cleared) reserve=0;
+        syncReserve(address);
         reserveCourse=v[COURSE];
         cleared=false;
     }
+    if(!reserveOwner && address) {
+        u32 raw;
+        if(read32(address,&raw) && (!raw || unpackReserve(raw))) {
+            reserveOwner=address;
+            reserve=reserveSaved=unpackReserve(raw);
+        }
+    }
+    syncReserve(address);
     if(!reserve) return;
     if(storeCue && !v[PAUSED] && --storeCue==0) reserveSound(cpu,185);
     u32 p=player(), cam=word(0x80429e00);
@@ -414,6 +454,7 @@ static void reserveFrame(int *v,u32 scene,u32 mode,const u32 *cpu,u32 sda) {
         if(delivery) {
             if(--delivery==0 && dropItem(cpu,p,reserve)) {
                 reserve=0;
+                syncReserve(address);
                 reserveSound(cpu,186);
             }
         } else if(pressed || requested==reserveCourse) {
@@ -588,7 +629,12 @@ static void sample(u32 sda,u32 *cpu) {
                     moving=phase==0x80990bf8;
                 }
             }
-        } else if(cs==0x809946e8 && word(ch+0x6c8)<2) {
+        } else if((cs==0x809946e8 ||
+                  (cs==0x809946a8 && atomic_load(&values[SCREEN])==9)) &&
+                  word(ch+0x6c8)<2) {
+            // The six-frame button change still belongs to Ready. Keep
+            // its panel mounted, but let SelectWait consume the next tap.
+            moving=cs==0x809946a8;
             v[SCREEN]=9;
             v[CURSOR]=word(ch+0x6c8);
             object=ch;

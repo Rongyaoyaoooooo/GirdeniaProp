@@ -1,0 +1,428 @@
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -151,7 +151,7 @@
+     set_target_properties(mkw_cryptopp PROPERTIES UNITY_BUILD OFF)
+     if(MKW_PLATFORM_ANDROID)
+         # On Android Crypto++ asks the NDK's cpufeatures helper which ARM extensions exist.
+-        set(MKW_NDK_CPUFEATURES_DIR "${ANDROID_NDK}/sources/android/cpufeatures")
++        set(MKW_NDK_CPUFEATURES_DIR "${CMAKE_CURRENT_LIST_DIR}/../../tools/android-ndk-r27d/sources/android/cpufeatures")
+         target_sources(mkw_cryptopp PRIVATE "${MKW_NDK_CPUFEATURES_DIR}/cpu-features.c")
+         target_include_directories(mkw_cryptopp PRIVATE "${MKW_NDK_CPUFEATURES_DIR}")
+     endif()
+@@ -606,3 +606,12 @@
+     add_custom_target(mkw_platform_paths_check DEPENDS mkw_platform)
+     message(STATUS "Translated product targets disabled (MKW_BUILD_PRODUCTS=OFF)")
+ endif()
++
++
++if(ANDROID)
++    foreach(dds_lib png_shared adrenotools hook_impl main_hook)
++        if(TARGET ${dds_lib})
++            target_link_options(${dds_lib} PRIVATE "-Wl,-z,max-page-size=16384")
++        endif()
++    endforeach()
++endif()
+--- a/runtime/src/audio_backend.cpp
++++ b/runtime/src/audio_backend.cpp
+@@ -116,7 +116,7 @@
+ }
+ 
+ uint32_t AudioBackend::QueueLimitBytesLocked() const {
+-    constexpr uint32_t queueMs = 120;
++    constexpr uint32_t queueMs = 56;
+ 
+     const uint64_t bytesPerSecond = static_cast<uint64_t>(m_spec.freq) *
+                                     static_cast<uint64_t>(m_spec.channels) *
+--- a/runtime/src/display_settings.cpp
++++ b/runtime/src/display_settings.cpp
+@@ -435,6 +435,7 @@
+     return undrawn;
+ }
+ 
++extern "C" void NewerTick(CpuContext*);
+ void SysExecute_800e4e40(CpuContext* ctx) {
+     const uint32_t r13 = ctx->gpr[13];
+     const auto instance = [r13](uint32_t sda) { return Memory::Read32(r13 - sda); };
+@@ -480,6 +481,7 @@
+     // Finish those lists before the retrace wait and EFB copy in beginFrame.
+     // Mark skipped draws before that copy, then sample once for the next tick.
+     Call<0x800E46E0u>(ctx, 0x800E4E78u);  // dSys_c::beginFrame
++    NewerTick(ctx);
+     Call<0x800D0610u>(ctx, 0x800E4E80u);  // dPad::beginPad_BR
+ #endif
+     if (!inHbm) {
+--- a/runtime/src/game_folder.cpp
++++ b/runtime/src/game_folder.cpp
+@@ -393,7 +393,7 @@
+ 
+ Disc Identify(std::string_view id, int revision) {
+     const RuntimeProduct::Descriptor& product = RuntimeProduct::Active();
+-    if (id == product.gameId) {
++    if (id == product.gameId || (product.gameId == "SMNE03" && id == "SMNE01" && product.versionFileSize == 460824)) {
+         return revision == 1 ? Disc::Supported : Disc::Unsupported;
+     }
+     // The PAL disc, revision 1, for the base game.
+--- a/runtime/src/key_caps.cpp
++++ b/runtime/src/key_caps.cpp
+@@ -515,7 +515,7 @@
+                                       {kCodeDPad, {}}};
+     const int actions[5] = {Keybinds::kJump, Keybinds::kRun, Keybinds::kA, Keybinds::kPlus, Keybinds::kMinus};
+     if (style == PromptStyle::Style::Keyboard) {
+-        for (int i = 0; i < 5; ++i) cells[i].glyphs = KeyGlyphs(actions[i]);
++        for (int i = 0; i < 3; ++i) cells[i].glyphs = KeyGlyphs(actions[i]);
+         // The D-pad: the four direction keys as a cluster, when each is one key.
+         std::vector<Glyph> dirs;
+         for (const int action : {Keybinds::kUp, Keybinds::kDown, Keybinds::kLeft, Keybinds::kRight}) {
+@@ -531,7 +531,7 @@
+             cells[5].cluster = true;
+         }
+     } else if (style == PromptStyle::Style::Controller) {
+-        for (int i = 0; i < 5; ++i) cells[i].glyphs = PadGlyphs(actions[i]);
++        for (int i = 0; i < 3; ++i) cells[i].glyphs = PadGlyphs(actions[i]);
+         // The D-pad stays the game's own cross: a controller's D-pad (and stick) moves as it shows.
+     }
+     return cells;
+--- a/runtime/src/virtual_remote.cpp
++++ b/runtime/src/virtual_remote.cpp
+@@ -1,4 +1,7 @@
+ #include "virtual_remote.h"
++#include <atomic>
++extern std::atomic<bool> NewerPlaying, NewerMap;
++extern std::atomic<uint32_t> lowerButtons, ddsPad;
+ 
+ #include "controller_button_names.h"
+ #include "input_bindings.h"
+@@ -398,9 +401,14 @@
+         if (std::abs(sx) >= kDiagonalSlope * std::abs(sy)) intent.buttons |= sx < 0 ? kScreenLeft : kScreenRight;
+         if (std::abs(sy) >= kDiagonalSlope * std::abs(sx)) intent.buttons |= sy < 0 ? kScreenDown : kScreenUp;
+     }
+-    if (b & PAD_BUTTON_A) intent.buttons |= kWpadTwo;
+-    if (b & (PAD_BUTTON_B | PAD_BUTTON_X)) intent.buttons |= kWpadOne;
+-    if (b & PAD_BUTTON_Y) intent.buttons |= kWpadA;
++    if (NewerPlaying.load(std::memory_order_relaxed)) {
++        if (b & (PAD_BUTTON_A | PAD_BUTTON_B)) intent.buttons |= kWpadTwo;
++        if (b & (PAD_BUTTON_X | PAD_BUTTON_Y)) intent.buttons |= kWpadOne;
++    } else {
++        if (b & PAD_BUTTON_A) intent.buttons |= kWpadTwo;
++        if (b & (PAD_BUTTON_B | PAD_BUTTON_X)) intent.buttons |= kWpadOne;
++        if (b & PAD_BUTTON_Y) intent.buttons |= kWpadA;
++    }
+     if (b & PAD_BUTTON_START) intent.buttons |= kWpadPlus;
+     const RemoteBinding& tiltLeft = g_remoteBindings[kRemoteTiltLeft];
+     const RemoteBinding& tiltRight = g_remoteBindings[kRemoteTiltRight];
+@@ -620,6 +628,14 @@
+         }
+         merge(touch);
+     }
++    if (chan==0 && !NetplaySession::Active()) {
++        if(NewerMap.load() && (intent.buttons & kWpadMinus))
++            intent.buttons=(intent.buttons&~kWpadMinus)|kWpadOne;
++        ddsPad.store(intent.buttons);
++        auto mask=lowerButtons.load();
++        if(mask & 0x10000)intent.buttons &= ~15u;
++        intent.buttons |= mask & 0xffff;
++    }
+     // Reverse Tilt QoL: whatever the tilt came from (motion sensors, a stick, keys), mirrored.
+     if (Keybinds::ReverseTilt()) {
+         intent.tilt = -intent.tilt;
+--- a/runtime/src/hle/nsmbw_camera.cpp
++++ b/runtime/src/hle/nsmbw_camera.cpp
+@@ -184,3 +184,80 @@
+     CallR3(kDispSideLemit, player, 0);
+ }
+ PPC_NATIVE_OVERRIDE_VOID(80055810, PlCheckSideViewLemit_HLE_80055810, (uint32_t player), (player));
++// Newer DDS glue
++#include <atomic>
++#include <cmath>
++#include <android/log.h>
++std::atomic<bool> NewerPlaying{false};
++static uint32_t readDDS(uint32_t ptr) {
++    uint32_t v=0;
++    return ptr && Memory::TryRead32(ptr,v) ? v : 0;
++}
++static uint32_t actorDDS(uint32_t id) {
++    if (!id) return 0;
++    uint32_t n=readDDS(0x80377a70+(id&7)*8);
++    for(int i=0;n && i<128;i++,n=readDDS(n+4)) {
++        auto p=readDDS(n+8);
++        if (p && readDDS(p)==id) return p;
++    }
++    return 0;
++}
++using Lcd = uint32_t (*)(uint32_t,uint32_t,uint32_t*,uint32_t);
++static std::atomic<uint32_t> node{};
++static std::atomic<bool(*)(const uint32_t*)> pickup{};
++extern "C" void NewerNode(uint32_t n){node.store(n);}
++extern "C" bool StoreNewer(CpuContext* ctx) {
++    auto fn=pickup.load();
++    return fn && fn(ctx->gpr);
++}
++extern "C" int NewerContextSize(){return sizeof(CpuContext);}
++
++static std::atomic<Lcd> screen{};
++std::atomic<uint32_t> lowerButtons{}, ddsPad{};
++extern "C" __attribute__((visibility("default"))) void NewerAttach(Lcd fn,bool(*store)(const uint32_t*)) {pickup.store(store);screen.store(fn);}
++static std::atomic<bool> lowerHUD{};
++std::atomic<bool> NewerMap{};
++extern "C" bool NewerLowerHUD(){return lowerHUD.load();}
++extern "C" void NewerTick(CpuContext *ctx) {
++    auto sda=ctx->gpr[13];
++    auto scene=readDDS(0x80428730)&65535,mode=readDDS(0x8042a204);
++    NewerMap.store(scene==3);
++    auto render=screen.load();
++    unsigned result=render?render(sda,ddsPad.load(),ctx->gpr,node.load()):0;
++    lowerHUD.store((result&0x20000)!=0);
++    lowerButtons.store(result&0x1ffff);
++    bool play=scene==5 && mode==0 && !(readDDS(sda-0x56a0)>>24);
++    if(NewerPlaying.exchange(play)!=play)
++        __android_log_print(4,"NewerDDS","scene=%u mode=%u play=%d",scene,mode,play);
++}
++extern "C" void NewerCamera(CpuContext* ctx) {
++    static uint32_t frame=~0u, id=0;
++    static int hold=0, wide=0;
++    auto sda=ctx->gpr[13];
++    auto scroll=(readDDS(ctx->gpr[31]+0x900fc)>>8)&255;
++    static int calls;
++    if((calls++%3600)==0) __android_log_print(4,"NewerDDS","zoom=%.4f scroll=%u mode=%u scene=%u player=%x",ctx->fpr[1].d,scroll,readDDS(0x8042a204),readDDS(0x80428730)&65535,actorDDS(readDDS(0x80354e10)));
++    if ((readDDS(0x80428730)&65535)!=5 || readDDS(0x8042a204)!=0 || scroll==1 || scroll==4) {
++        hold=wide=0;return;
++    }
++    const auto now=readDDS(sda-21268);
++    if (!(readDDS(sda-0x56a0)>>24) && now!=frame) {
++        frame=now;
++        auto next=readDDS(0x80354e10);
++        auto player=actorDDS(next);
++        if (player) {
++        if (next!=id) {hold=wide=0;id=next;}
++        float speed=std::abs(Memory::ReadFloat32(player+0xc4));
++        if (readDDS(player+0x1498)==0x80376230) hold=135;
++        else if(hold<=90 && speed>=2.75f && speed<=8.f) {
++            if(hold>0 || --hold<=-36)hold=90;
++        } else hold=hold>0?hold-1:0;
++        int target=hold>90?90:hold>0?36:0;
++        if (wide<target) wide+=target==90?5:1;
++        else if(wide>target) --wide;
++        if(wide>90)wide=90;
++        }
++    }
++    double& z=ctx->fpr[1].d;
++    if(z>=1.0 && z<=1.5)z=float(z*(450+wide)/540.);
++}
+--- a/runtime/src/hle/nsmbw_menu_settings.cpp
++++ b/runtime/src/hle/nsmbw_menu_settings.cpp
+@@ -317,7 +317,7 @@
+     }
+     Call(ctx, kAllAnimeEndSetup, window + kLayout);
+     Memory::Write8(window + kIsAnimating, 1);
+-    if (active >= 0) {
++    if (active >= 0 && active < 3) {
+         Call(ctx, kAnimeStartSetup, window + kLayout, static_cast<uint32_t>(kOff[Button(static_cast<uint32_t>(active))]), 0);
+     }
+     Memory::Write32(window + kActiveButton, next);
+@@ -434,12 +434,8 @@
+ 
+ // The next button up or down in screen order, round at the ends.
+ uint32_t MapStep(uint32_t button, bool down) {
+-    static constexpr uint32_t kOrder[5] = {0, 1, 2, kMapSettings, 3};
+-    const uint32_t count = MapActive() ? 5 : 4;
+-    uint32_t at = 0;
+-    while (at < count && kOrder[at] != button) ++at;
+-    if (at == count) at = 0;
+-    return kOrder[(at + (down ? 1 : count - 1)) % count];
++    // Newer DDS has only Coins, Players and Save.
++    return button<3 ? (button+(down?1:2))%3 : 0;
+ }
+ 
+ }  // namespace
+@@ -499,7 +495,8 @@
+ // The game's corner cursor onto the button it goes to.
+ extern "C" void MapMenuCursorSetup_8077ad70(CpuContext* ctx) {
+     const uint32_t menu = ctx->gpr[3];
+-    const uint32_t next = Memory::Read32(menu + kMapNext);
++    uint32_t next = Memory::Read32(menu + kMapNext);
++    if(next>=3){next=0;Memory::Write32(menu+kMapNext,0); }
+     uint32_t pane = 0;
+     if (MapActive() && next == kMapSettings) {
+         static uint32_t s_menu = 0, s_pane = 0;
+@@ -544,7 +541,7 @@
+ // Open (finalize): the cursor starts on Star Coins, or on Settings when back from its window.
+ extern "C" void MapMenuOpenEnd_8077aef0(CpuContext* ctx) {
+     const uint32_t menu = ctx->gpr[3];
+-    Memory::Write32(menu + kMapNext, g_mapBackToSettings ? kMapSettings : 0);
++    Memory::Write32(menu + kMapNext, 0);
+     Memory::Write32(menu + kMapActive, 0xFFFFFFFFu);
+     g_mapBackToSettings = false;
+ }
+@@ -555,11 +552,12 @@
+     const uint32_t layout = menu + kLayout;
+     Call(ctx, kAllAnimeEndSetup, layout);
+     const int32_t active = static_cast<int32_t>(Memory::Read32(menu + kMapActive));
+-    if (active >= 0) {
++    if (active >= 0 && active < 3) {
+         MapSound(ctx, kSeCursor);
+         Call(ctx, kAnimeStartSetup, layout, MapOff(static_cast<uint32_t>(active)), 0);
+     }
+-    const uint32_t next = Memory::Read32(menu + kMapNext);
++    uint32_t next = Memory::Read32(menu + kMapNext);
++    if(next>=3){next=0;Memory::Write32(menu+kMapNext,0); }
+     Memory::Write32(menu + kMapActive, next);
+     Call(ctx, kAnimeStartSetup, layout, MapOn(next), 0);
+ }
+--- a/runtime/src/netplay/netplay_ui.cpp
++++ b/runtime/src/netplay/netplay_ui.cpp
+@@ -3729,41 +3729,9 @@
+         TapWorldSelect(lx, ly);
+         return;
+     }
+-    if (scene == kSceneWorldMap && g_ui.menuSettingsShown && MenuSettings::MapButtonActive()) {
+-        if (in(kMenuBackX, -183.0f, 210, 40)) {  // where the layout has it
+-            StartNav(NavKind::Press, static_cast<int>(kOne));  // Back (1)
+-        } else {
+-            StartCursorNav(lx, ly);  // the game's own buttons, Settings among them
+-        }
+-        return;
+-    }
+     if (scene == kSceneWorldMap && g_ui.menuSettingsShown) {
+-        if (in(0, kMenuSettingsY, 345, 64)) {
+-            g_menuFocus = true;
+-            g_menuFocusFrom = std::max(2, GameMenus::CourseMenuCursor());
+-            g_ui.settingsFromPause = true;
+-            Show(Screen::Settings);
+-        } else if (in(kMenuBackX, kMenuBackY, 210, 40)) {
+-            StartNav(NavKind::Press, static_cast<int>(kOne));  // Back (1)
+-        } else {
+-            g_menuFocus = false;  // the game's own cursor (hidden while Settings has it) takes the tap
+-            StartCursorNav(lx, ly);  // one of the game's own buttons
+-        }
+-        return;
+-    }
+-    if (scene == kSceneStage && g_ui.pauseSettingsShown && !MenuSettings::PauseButtonActive()) {
+-        float cx = 0, cy = 0, scale = 1, alpha = 1;
+-        if (PauseWindowTransform(cx, cy, scale, alpha) &&
+-            in(cx, cy + PauseSettingsY() * scale, 345 * scale, 62 * scale)) {
+-            const int cursor = PauseGameCursor();
+-            g_pauseFocus = true;
+-            g_pauseFocusFrom = cursor >= 0 ? cursor : g_pauseFocusFrom;
+-            g_ui.settingsFromPause = true;
+-            Show(Screen::Settings);
+-        } else {
+-            g_pauseFocus = false;
+-            StartCursorNav(lx, ly);  // Continue or Exit Course
+-        }
++        if (in(kMenuBackX,-140.0f,210,40)) StartNav(NavKind::Press,static_cast<int>(kOne));
++        else StartCursorNav(lx,ly);
+         return;
+     }
+     // Any other menu of the game's with its select cursor up: steer the cursor to the tap.
+@@ -4250,7 +4218,7 @@
+         }
+     }
+     // The LAN / Couch toggle: on the file select while it waits for a pick (also under LAN's windows).
+-    g_ui.toggleShown = scene == kSceneGameSetup && fileWaiting && g_ui.screen != Screen::Count;
++    g_ui.toggleShown = false; // Newer DDS file screen
+     if (!g_ui.toggleShown) {
+         g_ui.toggleFocus = false;
+     }
+@@ -4308,7 +4276,7 @@
+     }
+     // The world map's menu with its own Settings button (patched layout): the settings window once the
+     // menu has gone out, and the menu opens again when it closes.
+-    const bool mapButton = MenuSettings::MapButtonActive();
++    const bool mapButton = true;
+     if (MenuSettings::TakeMapOpenRequest()) {
+         g_ui.settingsFromPause = true;
+         g_ui.settingsFromMapButton = true;
+@@ -4328,7 +4296,7 @@
+         g_nav.kind = NavKind::None;
+     }
+     // The pause window's own Settings button (patched layout): its window, once the game's has closed.
+-    const bool gameButton = MenuSettings::PauseButtonActive();
++    const bool gameButton = true;
+     if (MenuSettings::TakeOpenRequest()) {
+         g_ui.settingsFromPause = true;
+         g_ui.settingsFromGameButton = true;
+@@ -4434,11 +4402,11 @@
+             DrawFileCheated(Canvas{list, GameLayout::GameView(), 1.0f});
+             DrawFileBack(Canvas{list, GameLayout::GameView(), 1.0f});
+         }
+-        if (scene == kSceneStage && !MenuSettings::PauseButtonActive()) {
++        if (false) {
+             ++g_ui.frame;
+             DrawPauseSettings(list);
+         }
+-        if (scene == kSceneWorldMap && !MenuSettings::MapButtonActive()) {
++        if (false) {
+             ++g_ui.frame;
+             DrawMenuSettings(list);
+         }
+@@ -4537,7 +4505,7 @@
+ 
+         // The world map's + menu: Settings sits between Quick Save and Title Screen. The game never
+         // sees the presses that move onto or off it, and its own cursor is moved to match.
+-        if (g_ui.menuSettingsShown && !Modal() && !tapping && !MenuSettings::MapButtonActive()) {
++        if (g_ui.menuSettingsShown && !Modal() && !tapping && false) {
+             const uint32_t down = upright ? kDown : kLeft, up = upright ? kUp : kRight;
+             const int cursor = GameMenus::CourseMenuCursor();
+             if (!g_menuFocus) {
+@@ -4586,7 +4554,7 @@
+ 
+         // A level's pause window: Settings sits between Continue and Exit Course, the same way (unless the
+         // window has its own Settings button: hle/nsmbw_menu_settings.cpp).
+-        if (g_ui.pauseSettingsShown && !Modal() && !tapping && !MenuSettings::PauseButtonActive()) {
++        if (g_ui.pauseSettingsShown && !Modal() && !tapping && false) {
+             const uint32_t down = upright ? kDown : kLeft, up = upright ? kUp : kRight;
+             if (!g_pauseFocus) {
+                 const int cursor = PauseGameCursor();
+--- a/runtime/src/product/base_product.cpp
++++ b/runtime/src/product/base_product.cpp
+@@ -8,7 +8,7 @@
+ namespace {
+ 
+ constexpr std::string_view kGameId = NSMBW_GAME_ID;
+-// Newer Super Mario Bros. Wii (projects/nsmbw/recomp-newer.yml): translated from v1.30's code for
++// Newer Super Mario Bros. Wii (projects/nsmbw/recomp-newer.yml): translated from v1.1.1's code for
+ // the USA, whose DLCodeUS_1.bin is this size; another version runs other code.
+ constexpr bool kNewer = kGameId == "SMNE03";
+ 
+@@ -20,12 +20,12 @@
+               Kind::BaseGame,
+               "Newer Super Mario Bros. Wii",
+               kGameId,
+-              "Newer Super Mario Bros. Wii v1.30 for the USA (NTSC, SMNE03)",
++              "Newer Super Mario Bros. Wii v1.1.1 for the USA (NTSC, SMNE03)",
+               "NewerRes/DLCodeUS_1.bin",
+-              463252,
++              460824,
+               "title/00010000/534d4e45/data/NerSMBW.sav",
+-              "NewerWiiSaveData",
+-              "game-newer",
++              "", // standalone Android package
++              "game", // standalone
+           }
+         : Descriptor{
+               Kind::BaseGame,
+--- a/aurora-main/lib/gfx/pipeline_cache.cpp
++++ b/aurora-main/lib/gfx/pipeline_cache.cpp
+@@ -69,7 +69,7 @@
+ constexpr size_t ReservedLogicalProcessors = 2;
+ constexpr size_t MaxPipelineWorkers = 22;
+ // Cached clear and GX pipelines are prewarmed using the full worker pool.
+-constexpr size_t MaxBackgroundPipelineWorkers = MaxPipelineWorkers;
++constexpr size_t MaxBackgroundPipelineWorkers = 2;
+ // For synchronous pipeline fallback (OpenGL)
+ #ifdef NDEBUG
+ constexpr size_t BuildPipelinesPerFrame = 5;
+--- a/aurora-main/lib/gx/command_processor.cpp
++++ b/aurora-main/lib/gx/command_processor.cpp
+@@ -476,6 +476,11 @@
+       widen = aspect / wide;
+     }
+   }
++  // DDS screen copy: the 780 by 456 foreground is already fitted to the stage.
++  if (g_gxState.projType == GX_ORTHOGRAPHIC && wide>1.66f && wide<1.67f &&
++      raw[0]>=2.f/780.f-4.7e-10f && raw[0]<=2.f/780.f+4.7e-10f &&
++      raw[2]>=2.f/456.f-9.4e-10f && raw[2]<=2.f/456.f+9.4e-10f)
++    widen=1.f;
+   proj.m0[0] = raw[0] * widen;
+   proj.m1[1] = raw[2];
+   proj.m2[2] = raw[4];

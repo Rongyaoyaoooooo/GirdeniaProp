@@ -1,10 +1,14 @@
 # GirdeniaProp
 
-面向 ANBERNIC RG DDS 的《新超级马力欧兄弟 Wii》Android 适配项目。名字取自 Wii 版的螺旋桨蘑菇。当前双屏版为 **test55**（`0.5.0-dds55`）。
+面向 ANBERNIC RG DDS 的《新超级马力欧兄弟 Wii》Android 适配项目。名字取自 Wii 版的螺旋桨蘑菇。原版双屏版为 **test57**（`0.5.0-dds57`），[Newer Wii 适配版](newer/) 为 **test19**（`1.1.1-dds19`）。
 
 本项目基于 **WitherBlitz** 与贡献者的 [NSMB Wii Multiplayer Recompilation](https://github.com/WitherBlitz/NSMB-Wii-Multiplayer-Recompilation)，采用 [NSMB-Wii-Recompilation v0.5.0 源码快照](https://github.com/WitherBlitz/NSMB-Wii-Recompilation/tree/e5fce0f26a2229b8ed70357d2d503780235c0eba)。上游基于 patchzyy 与贡献者的 [WiiCompiled](https://github.com/patchzyy/Wiicompiled)。感谢上游完成重编译、运行时和 Android 移植。
 
-## 双屏体验
+## Newer Wii
+
+基于 [Newer Team](https://newerteam.com/wii/) 的 Newer Super Mario Bros. Wii 1.1.1 美版，沿用上游重编译工具链。独立包名和存档，可与原版共存。三栏选档支持左右切换和直接触摸，大地图按当前角色显示模型、头像和路线。路易吉及两位奇诺比奥使用各自的多人进关语音。详见 [移植源码和验证记录](newer/README.md)。
+
+## 原版双屏体验
 
 上屏以 1200 × 720（5:3）显示游戏，下屏以 960 × 720 显示选项、路线和道具。界面面向单机游玩，隐藏了重编译版新增的设置和联机入口。
 
@@ -32,7 +36,7 @@
 | 大地图 | ＋ / − | 菜单 / 世界选择 |
 | 大地图 | Y / X | 查看地图 / 物品箱 |
 
-关卡储备独立于大地图物品箱。重复取得变身道具时可以存一件，超级蘑菇只能填空槽。只有角色可操作时才能取用。正常触旗后，储备可带入下一关。返回标题、重新选档或结束游戏后清空，不写入存档。
+关卡储备独立于大地图物品箱。重复取得变身道具时可以存一件，超级蘑菇只能填空槽。只有角色可操作时才能取用。正常触旗后，储备可带入下一关。储备道具随当前档位保存。未触发游戏存档就强制退出，会回到上次保存时的状态。
 
 ## 构建与升级
 
@@ -42,7 +46,9 @@
 2. 用自备的美版 Rev 1（E1）和兼容汉化资源运行 `prop/build_zh.py --dual`，生成带双屏布局的 `import.zip`。本项目使用的汉化资源移植自 NVIDIA SHIELD 版官方中文，汉化镜像的底版未确认。
 3. 可选用 `--ui-font` 指定自备中文字体。将生成的 `ui.ddsfont` 放在应用外部文件目录，与 `game` 文件夹同级。
 
-升级到 test55 前请备份存档和游戏数据。使用同一签名覆盖安装 APK，并重新生成双屏导入包。使用自选字体时请同步更新 ui.ddsfont。从 test51 升级需一并更新大地图菜单、城堡出口和掌机提示资源，详见构建说明第 35 至 38 节。断开下屏后，双屏布局不会自动恢复完整上屏 HUD。
+从 test55 或 test56 升级原版 test57，只需用同一密钥签名并覆盖安装。两个版本都修复了“准备完成”切换按钮时整页重新淡入的问题。
+
+从更早版本升级到 test55 前请备份存档和游戏数据。使用同一签名覆盖安装 APK，并重新生成双屏导入包。使用自选字体时请同步更新 ui.ddsfont。从 test51 升级需一并更新大地图菜单、城堡出口和掌机提示资源，详见构建说明第 35 至 38 节。断开下屏后，双屏布局不会自动恢复完整上屏 HUD。
 
 ## 验证范围
 
@@ -52,7 +58,7 @@
 
 ### 早期延迟测量
 
-[测量方法](prop/measure/README.md) · 以下为 test11 和 test14 的历史数据，test55 尚未复测。
+[测量方法](prop/measure/README.md) · 以下为 test11 和 test14 的历史数据，原版 test57 和 Newer test19 尚未复测。
 
 | 1-1 出生点中位数 | test11 | test14 |
 |---|---:|---:|
