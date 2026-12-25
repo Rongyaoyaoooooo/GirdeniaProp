@@ -23,7 +23,11 @@ static _Thread_local struct {
     GLuint program,buffer;
     GLint color,center;
     float opacity;
+#ifdef NEWER_THEME
+    Texture tex[111+6*8]; // 111 onward: up to eight active buttons per setup page
+#else
     Texture tex[GLYPH+3*(sizeof(chars)-1)+1];
+#endif
     int frames,last;
 } r;
 static GLuint shader(GLenum type,const char *source) {
@@ -180,7 +184,16 @@ static void hud(const jint *v) {
         icon(((v[6]|v[7])&mask)?STAR:EMPTY,x,433,128);
         if(v[7]&mask) label("+",x+48,475,44,1);
     }
-    if(v[16]>=1 && v[16]<=6) icon(RESERVE+v[16]-1,775,417,126);
+#ifdef NEWER_THEME
+    if(v[13]>=1 && v[13]<=6) rect(110,625,335,311,205);
+#endif
+    if(v[16]>=1 && v[16]<=6) {
+#ifdef NEWER_THEME
+        icon(RESERVE+v[16]-1,777,420,114);
+#else
+        icon(RESERVE+v[16]-1,775,417,126);
+#endif
+    }
     icon(PLUMBER+(v[17]&3),76,638,73);
     label("X",137,640,45,0);
     snprintf(s,sizeof(s),"%d",v[2]); label(s,201,638,66,0);
@@ -198,6 +211,20 @@ static void buttons(int page,int alpha,const jint *bounds,int gap,int pressed,in
     }
     else {
         rect(page==4?FILES:PLAYERS+page-7,0,y,960,720);
+#ifdef NEWER_THEME
+        if(page==4 && bounds[1]==348 && bounds[2]>0) {
+            int slot=(bounds[0]-166)/314;
+            if((unsigned)slot<3) rect(107+slot,bounds[0]-152,bounds[1]-160+y,304,272);
+        } else if(page>=7 && page<=12 && bounds[2]>0) {
+            int first=111+(page-7)*8;
+            for(int i=first;i<first+8;i++) {
+                Texture *t=r.tex+i;
+                if(!t->id || t->step!=bounds[0] || t->offset!=bounds[1]) continue;
+                rect(i,bounds[0]-t->w/2,bounds[1]-t->h/2+y,t->w,t->h);
+                break;
+            }
+        } else
+#endif
         for(int i=0;bounds[2]>0 && i<4;i++) {
             int dx=i&1?-1:1,dy=i&2?-1:1;
             rect(CORNER,bounds[0]-dx*(bounds[2]+gap),bounds[1]+y-dy*(bounds[3]+gap),60*dx,60*dy);
@@ -221,7 +248,11 @@ JNIEXPORT jboolean JNICALL JNI(present)(JNIEnv *env,jclass cls,jintArray data) {
     }
     else if(scene==13) {
         layer(MAP);
+#ifdef NEWER_THEME
+        if(v[18]) icon(PLUMBER+(v[5]&3),v[16],v[17]-49,51);
+#else
         if(v[18]) icon(PLUMBER+(v[5]&3),v[16],v[17]-20,51);
+#endif
     } else if(scene==16) layer(GLYPH+3*(sizeof(chars)-1));
     else if(scene!=0) layer(SKY);
     if(scene==14) layer(CASTLE);

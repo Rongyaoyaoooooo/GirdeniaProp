@@ -12,7 +12,7 @@ final class WorldView {
     private final Map<Character,Bitmap> letters=new HashMap<>();
     private final JSONArray names,graphs;
     WorldView(File root,FileView f) throws IOException {
-        files=f;
+        files=f;makeButtons();
         font=new WiiLayout.Font(new File(root,"files/US/EngUS/Font/mj2d01_marioFont_64_IA4.brfnt"));
         try {
             JSONArray json=new JSONArray(new String(java.nio.file.Files.readAllBytes(new File(root.getParentFile(),"lower/maps.json").toPath()),"UTF-8"));
@@ -34,41 +34,47 @@ final class WorldView {
     }
     private void plate(Canvas c,float x,float y,float w,float h,int color){
         p.setColor(0x38224965);c.drawRoundRect(x,y+7,x+w,y+h+7,30,30,p);
-        p.setColor(Color.WHITE);c.drawRoundRect(x,y,x+w,y+h,30,30,p);
+        p.setColor(0xff8cbeff);c.drawRoundRect(x,y,x+w,y+h,30,30,p);
         p.setColor(color);c.drawRoundRect(x+5,y+5,x+w-5,y+h-5,26,26,p);
     }
     private void paint(Canvas c,int[] v) {
         int id=v[6],world=id>>8;
         if(world<1||world>=names.length()){world=1;id=256;}
         String[] row=names.optString(world).split("[|]");
-        c.drawColor(0xff7ccfee);
-        p.setColor(0x25ffffff);p.setStrokeWidth(16);
-        for(int i=-720;i<960;i+=48)c.drawLine(i,720,i+720,0,p);
-        plate(c,24,24,912,104,0xe3134266);
+        NewerTheme.background(c);
+        NewerTheme.panel(c,24,24,912,104,false,false);
         label(c,row[0],202,77,62);
         int no=id&255;
         if(no>0&&no<row.length)label(c,row[no],636,77,55);
-        plate(c,24,153,912,421,0xffe8f8ff);
+        plate(c,24,153,912,421,0xff163773);
         JSONArray graph=active;
         if(graph==null){label(c,row[0],480,360,70);return;}
         JSONArray edges=graph.optJSONArray(2),stops=graph.optJSONArray(3);
         p.setStrokeCap(Paint.Cap.ROUND);
         for(int pass=0;pass<2;pass++){
-            p.setColor(pass==0?0xff87b3ca:0xffffd865);p.setStrokeWidth(pass==0?20:12);
+            p.setColor(pass==0?0xff071d47:0xffffd865);p.setStrokeWidth(pass==0?20:12);
             for(int i=0;i<edges.length();i++){
                 JSONArray line=edges.optJSONArray(i);
                 c.drawLine(line.optInt(0),line.optInt(1),line.optInt(2),line.optInt(3),p);
             }
         }
-        int px=0,py=0;
+
         for(int i=0;i<stops.length();i++){
             JSONArray n=stops.optJSONArray(i);
             int x=n.optInt(0),y=n.optInt(1),num=n.optInt(4);
             boolean here=n.optInt(2)==id;
-            if(here){px=x;py=y;}
+            if(here){
+                p.setColor(0xff080f2f);c.drawCircle(x,y,33,p);
+                p.setShader(TitleView.gloss(y-29,y+29,0xfffff799,0xffffcb13,0xffff9300));
+                c.drawCircle(x,y,30,p);
+                p.setShader(TitleView.gloss(y-23,y+23,0xffff5d48,0xffde1525,0xff9e0b23));
+                c.drawCircle(x,y,23,p);p.setShader(null);
+                if(num<20)label(c,""+num,x,y,32);
+                continue;
+            }
             p.setColor(0xff234969);c.drawCircle(x,y,26,p);
             p.setColor(Color.WHITE);c.drawCircle(x,y,23,p);
-            p.setColor(here?0xffee493a:num>=20?0xffffab2b:0xff359dd5);c.drawCircle(x,y,19,p);
+            p.setColor(num>=20?0xffffab2b:0xff359dd5);c.drawCircle(x,y,19,p);
             if(num<20)label(c,""+num,x,y,32);
         }
     }
@@ -110,22 +116,32 @@ final class WorldView {
     }
     synchronized void backup(Canvas c,int[] v){
         int[] cp=v.clone();locate(cp);paint(c,cp);
-        if(cp[18]!=0)c.drawBitmap(files.faces[cp[5]&3],null,new RectF(cp[16]-30,cp[17]-67,cp[16]+30,cp[17]-7),p);
+        if(cp[18]!=0)c.drawBitmap(files.faces[cp[5]&3],null,new RectF(cp[16]-30,cp[17]-80,cp[16]+30,cp[17]-20),p);
     }
     static int controlsPage(int[] v){return 13;}
     int hit(int[] v,float x,float y){return y<602||y>702||x<30||x>930?-1:x<480?9:11;}
     void pressBounds(int item,RectF box){int x=item==9?30:498;box.set(x,603,x+432,701);}
-    void controls(Canvas c,int page){
+    private final Bitmap[] pressed=new Bitmap[2];
+    private void control(Canvas c,int i,int x,int y,boolean active) {
+        NewerTheme.choice(c,x,y,432,98,active);
+        Bitmap title=files.name(i==0?23:25);
+        c.drawBitmap(title,x+258-title.getWidth()/2,y+1,active?p:normal);
+        p.setColor(0xff071833);c.drawCircle(x+131,y+50,30,p);
+        p.setShader(TitleView.gloss(y+23,y+75,0xffffffff,0xffc7deff));
+        c.drawCircle(x+131,y+48,26,p);p.setShader(null);
+        p.setColor(0xff213448);p.setStrokeWidth(8);p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(x+118,y+48,x+144,y+48,p);
+        if(i==0)c.drawLine(x+131,y+35,x+131,y+61,p);
+    }
+    private final Paint normal=NewerTheme.silver();
+    Bitmap pressArt(int item){return item==9?pressed[0]:item==11?pressed[1]:null;}
+    private void makeButtons(){
         for(int i=0;i<2;i++){
-            int x=i==0?30:498;
-            plate(c,x,603,432,98,0xff135783);
-            Bitmap title=files.name(i==0?23:25);
-            c.drawBitmap(title,x+258-title.getWidth()/2,604,p);
-            p.setColor(Color.WHITE);c.drawCircle(x+131,652,31,p);
-            p.setColor(0xff213448);p.setStrokeWidth(9);
-            c.drawLine(x+116,652,x+146,652,p);
-            if(i==0)c.drawLine(x+131,637,x+131,667,p);
-
+            pressed[i]=Bitmap.createBitmap(456,122,Bitmap.Config.ARGB_8888);
+            control(new Canvas(pressed[i]),i,12,12,true);
         }
+    }
+    void controls(Canvas c,int page){
+        for(int i=0;i<2;i++)control(c,i,i==0?30:498,603,false);
     }
 }

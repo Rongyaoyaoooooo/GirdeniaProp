@@ -1,12 +1,20 @@
 # GirdeniaProp
 
-面向 ANBERNIC RG DDS 的《新超级马力欧兄弟 Wii》Android 适配项目。名字取自 Wii 版的螺旋桨蘑菇。原版双屏版为 **test57**（`0.5.0-dds57`），[Newer Wii 适配版](newer/) 为 **test19**（`1.1.1-dds19`）。
+面向 ANBERNIC RG DDS 的《新超级马力欧兄弟 Wii》Android 适配项目。名字取自 Wii 版的螺旋桨蘑菇。原版双屏版为 **test59**（`0.5.0-dds59`），[Newer Wii 适配版](newer/) 为 **test22**（`1.1.1-dds22`）。
 
 本项目基于 **WitherBlitz** 与贡献者的 [NSMB Wii Multiplayer Recompilation](https://github.com/WitherBlitz/NSMB-Wii-Multiplayer-Recompilation)，采用 [NSMB-Wii-Recompilation v0.5.0 源码快照](https://github.com/WitherBlitz/NSMB-Wii-Recompilation/tree/e5fce0f26a2229b8ed70357d2d503780235c0eba)。上游基于 patchzyy 与贡献者的 [WiiCompiled](https://github.com/patchzyy/Wiicompiled)。感谢上游完成重编译、运行时和 Android 移植。
 
+## Girdenia Home 卡片
+
+原版使用 `PropWii`，Newer Wii 使用 `NewerWii`。两套构建分别调用各自工具目录中的 `home_card.py`，请和打包脚本一起复制。
+
+将环境变量 `GIRDENIA_CARDS` 设为本机素材根目录的绝对路径，也可以在用户目录的 `.girdenia/cards-root.txt` 中写入这条路径（UTF-8）。环境变量优先。每款游戏的目录结构为 `<根目录>/<代号>/girdenia/`，只读取 `card.json`、`icon.png`、`upper.png`、`scene.json` 和 `sound.wav`。请将素材留在源码树外。
+
+构建会在签名前把这五个文件写入 APK 的 `assets/girdenia/`。未配置素材根目录时沿用普通构建。配置后若文件缺失、包名不匹配或超出桌面读取上限，打包会报错。固定三维标题采用 format 2 单帧场景，轨道设置 `billboard: true`，不设旋转支点。可用 `jar tf game.apk` 检查路径。
+
 ## Newer Wii
 
-基于 [Newer Team](https://newerteam.com/wii/) 的 Newer Super Mario Bros. Wii 1.1.1 美版，沿用上游重编译工具链。独立包名和存档，可与原版共存。三栏选档支持左右切换和直接触摸，大地图按当前角色显示模型、头像和路线。路易吉及两位奇诺比奥使用各自的多人进关语音。详见 [移植源码和验证记录](newer/README.md)。
+基于 [Newer Team](https://newerteam.com/wii/) 的 Newer Super Mario Bros. Wii 1.1.1 美版，沿用上游重编译工具链。独立包名和存档，可与原版共存。下屏使用深蓝斜纹背景，选档、人数、角色和准备完成页以红底金边标出当前选项。原版保留浅色主题，两版共用选档页底部的立体操作按钮。三栏选档支持左右切换和直接触摸，大地图按当前角色显示模型、头像和路线。路易吉及两位奇诺比奥使用各自的多人进关语音。详见 [移植源码和验证记录](newer/README.md)。
 
 ## 原版双屏体验
 
@@ -46,7 +54,7 @@
 2. 用自备的美版 Rev 1（E1）和兼容汉化资源运行 `prop/build_zh.py --dual`，生成带双屏布局的 `import.zip`。本项目使用的汉化资源移植自 NVIDIA SHIELD 版官方中文，汉化镜像的底版未确认。
 3. 可选用 `--ui-font` 指定自备中文字体。将生成的 `ui.ddsfont` 放在应用外部文件目录，与 `game` 文件夹同级。
 
-从 test55 或 test56 升级原版 test57，只需用同一密钥签名并覆盖安装。两个版本都修复了“准备完成”切换按钮时整页重新淡入的问题。
+从原版 test55 至 test58 升级到 test59，或从 Newer test21 升级到 test22，只需用同一密钥签名并覆盖安装。两版都已接入 RG DDS 机身震动，沿用游戏的震动设置。两个版本都修复了“准备完成”切换按钮时整页重新淡入的问题。
 
 从更早版本升级到 test55 前请备份存档和游戏数据。使用同一签名覆盖安装 APK，并重新生成双屏导入包。使用自选字体时请同步更新 ui.ddsfont。从 test51 升级需一并更新大地图菜单、城堡出口和掌机提示资源，详见构建说明第 35 至 38 节。断开下屏后，双屏布局不会自动恢复完整上屏 HUD。
 
@@ -58,7 +66,7 @@
 
 ### 早期延迟测量
 
-[测量方法](prop/measure/README.md) · 以下为 test11 和 test14 的历史数据，原版 test57 和 Newer test19 尚未复测。
+[测量方法](prop/measure/README.md) · 以下为 test11 和 test14 的历史数据，原版 test59 和 Newer test22 尚未复测。
 
 | 1-1 出生点中位数 | test11 | test14 |
 |---|---:|---:|

@@ -233,17 +233,7 @@ final class FileView {
                 bounds.set(x-w-12,y-h-12,x+w+12,y+h+18);
                 c.drawBitmap(plates[i<3?0:1],null,bounds,p);
             } else {
-                p.setColor(0xb515385a);
-                c.drawRoundRect(x-w,y-h,x+w,y+h,40,40,p);
-                if(i==5 || i==6) {
-                    int bx=x+(i==5?-86:86);
-                    p.setColor(Color.WHITE);
-                    c.drawCircle(bx,y,28,p);
-                    p.setColor(0xff26384d);
-                    c.drawRoundRect(bx-16,y-4,bx+16,y+4,2,2,p);
-                    if(i==6) c.drawRoundRect(bx-4,y-16,bx+4,y+16,2,2,p);
-                }
-                p.setColor(Color.WHITE);
+                c.drawBitmap(footer[i-5],x-w-3,y-h-2,p);
             }
             c.drawBitmap(names[i],x-names[i].getWidth()/2+(i==5?20:i==6?-20:0),y-48,p);
             if(i==cursor) {
@@ -256,6 +246,37 @@ final class FileView {
                 }
             }
         }
+    }
+    // Pre-render only the bevel, face and key cap. The existing labels,
+    // cursor brackets and input bounds use the same button centres.
+    private final Bitmap[] footer={footerButton(5),footerButton(6),footerButton(7)};
+    private static Bitmap footerButton(int i) {
+        int w=W[i],h=H[i],r=h/2;
+        Bitmap out=bitmap(w+6,h+12);
+        Canvas c=new Canvas(out);
+        Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        c.translate(3,2);
+        ink.setColor(0x5010275a);
+        c.drawRoundRect(-2,6,w+2,h+9,r,r,ink);
+        ink.setColor(0xff071b40);
+        c.drawRoundRect(-2,-1,w+2,h+5,r+2,r+2,ink);
+        ink.setShader(TitleView.gloss(0,h,0xffdef5ff,0xff78baff,0xff315998));
+        c.drawRoundRect(0,0,w,h,r,r,ink);
+        ink.setShader(TitleView.gloss(4,h-4,0xff305e9b,0xff183a71,0xff0b204a));
+        c.drawRoundRect(4,4,w-4,h-4,r-4,r-4,ink);
+        ink.setShader(null);
+        if(i!=7) {
+            int x=w/2+(i==5?-85:85);
+            ink.setColor(0xff061833);
+            c.drawCircle(x,r+1,27,ink);
+            ink.setShader(TitleView.gloss(r-24,r+24,0xffffffff,0xfff5fbff,0xffc0dbff));
+            c.drawCircle(x,r-1,24,ink);
+            ink.setShader(null);
+            ink.setColor(0xff162d51);
+            c.drawRoundRect(x-14,r-5,x+14,r+3,3,3,ink);
+            if(i==6) c.drawRoundRect(x-4,r-15,x+4,r+13,3,3,ink);
+        }
+        return out;
     }
     private final Bitmap[] plates={plate(282,184),plate(426,136)};
     private Bitmap plate(int w,int h) {

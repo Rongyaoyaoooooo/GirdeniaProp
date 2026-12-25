@@ -1,8 +1,14 @@
-# Newer Wii · RG DDS test19
+# Newer Wii · RG DDS test22
 
 基于 [Newer Team](https://newerteam.com/wii/) 的 Newer Super Mario Bros. Wii 1.1.1 美版与 [WitherBlitz 及贡献者的 NSMB-Wii-Recompilation](https://github.com/WitherBlitz/NSMB-Wii-Recompilation/tree/e5fce0f26a2229b8ed70357d2d503780235c0eba)。上游项目及 WiiCompiled 的署名和许可见[仓库首页](../README.md)与 [NOTICE](../NOTICE.md)。
 
-独立包名为 `com.wither.nsmbw.rgdds.newer`，版本为 `1.1.1-dds19`。从 test16 升级只需使用相同签名覆盖安装。先备份自己的 Saves 和游戏目录。不要把原版布局或存档直接放到 Newer 包下。
+独立包名为 `com.wither.nsmbw.rgdds.newer`，版本为 `1.1.1-dds22`。从 test16 升级只需使用相同签名覆盖安装。先备份自己的 Saves 和游戏目录。不要把原版布局或存档直接放到 Newer 包下。
+
+## 下屏主题
+
+test22 通过[共用的机身震动适配](../prop/DdsRumble.java)接收游戏的震动指令。由 test21 覆盖升级时无需重新导入游戏。
+
+test21 在安装包内生成深蓝主题，不需要更新游戏资源。选档、人数、角色、地图与关卡沿用既有触摸范围。[NewerTheme.java](tools/NewerTheme.java) 在加载阶段生成卡片和面板，[theme20.py](tools/theme20.py) 在打包时接入 Android 界面与特效。GL 与 Canvas 共用选中卡片和储备格图层。人数、角色和准备完成页使用同一套标题栏和红金高亮，按按钮尺寸缓存选中图层。大地图的角色头像位于节点上方，菜单与物品按钮按下时显示红金反馈。关卡中金边表示储备格有道具，独立于道具的跳动动画。
 
 ## 实机改动
 
@@ -28,7 +34,7 @@
 ## 构建顺序
 
 1. 在工作目录创建 work，准备 .NET 8 Release 版 Translator.Cli。先运行 tools/translate.ps1 生成代码分片。对 repo 副本运行 `git -C repo apply ../runtime.patch`。补丁单独存放，避免影响原版构建。
-2. 从工作目录运行以下脚本。文件名数字代表最初引入的阶段，脚本内容对应 test19。每次重新翻译后都需对新生成的分片重新应用适配。
+2. 从工作目录运行以下脚本。文件名数字代表最初引入的阶段，脚本内容对应 test22。每次重新翻译后都需对新生成的分片重新应用适配。
 
 ```powershell
 $env:PYTHONUTF8 = '1'
@@ -49,15 +55,15 @@ foreach ($step in 'zh','inject','port','extend','native07','boot11','model18','v
 foreach ($step in 'routes','routes07','upper05','map02','art07','pack08') {
     Invoke-NewerStep $step
 }
-python tools/apk.py 19
+python tools/apk.py 22
 if ($LASTEXITCODE) { throw 'Android preparation failed' }
 foreach ($step in 'pack12','cards14','pack14','check18','check19') {
     Invoke-NewerStep $step
 }
-python tools/apk.py 19 finish
+python tools/apk.py 22 finish
 ```
 
-输出位于 test19。仓库只发布适配源码、翻译文本和检查工具，游戏文件、预链接结果、生成的代码分片、图标、音频、字体、驱动、存档、签名与 APK 均不随附。
+APK 输出位于 test22，导入包仍沿用 test21。仓库只发布适配源码、翻译文本和检查工具，游戏文件、预链接结果、生成的代码分片、图标、音频、字体、驱动、存档、签名与 APK 均不随附。
 
 ## 验证范围
 

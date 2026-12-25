@@ -122,6 +122,8 @@ handheld='--handheld' in sys.argv[3:]
 dual='--dual' in sys.argv[3:]
 if dual:
     assert handheld
+    import rumble
+    rumble.prepare(stage/"java")
     replace('res/values/strings.xml','>NSMBW DDS<','>新超级马力欧兄弟Wii<')
     if '--icon' in sys.argv[3:]:
         icon=Path(sys.argv[sys.argv.index('--icon')+1])

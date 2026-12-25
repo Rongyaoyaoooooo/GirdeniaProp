@@ -48,4 +48,8 @@ def prepare(j,build,tool):
  if int(__import__('sys').argv[1])>=12:
   from menu12 import patch_menu
   patch_menu(j,f,sub)
- tool('tools/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe','--target=aarch64-linux-android28','-shared','-fPIC','-O2','-Wl,-z,max-page-size=16384',f,g/'dds_gl.c','-lEGL','-lGLESv3','-landroid','-ljnigraphics','-ldl','-laaudio','-llog','-lm','-o',build/'libcourse.so')
+ from theme20 import apply
+ apply(j,sub)
+ import runpy
+ runpy.run_path(str(g/'rumble.py'))['prepare'](build/'java')
+ tool('tools/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe','--target=aarch64-linux-android28','-DNEWER_THEME','-shared','-fPIC','-O2','-Wl,-z,max-page-size=16384',f,g/'dds_gl.c','-lEGL','-lGLESv3','-landroid','-ljnigraphics','-ldl','-laaudio','-llog','-lm','-o',build/'libcourse.so')

@@ -1,7 +1,7 @@
 from pathlib import Path
 from zipfile import ZipFile,ZIP_DEFLATED
 from shutil import copyfile
-out=Path('test19')
+out=Path('test21')
 overlay=Path('test14/overlay')
 over={p.relative_to(overlay).as_posix():p.read_bytes() for p in overlay.rglob('*') if p.is_file()}
 with ZipFile('test12/import.zip') as src,ZipFile(out/'import.zip','w',ZIP_DEFLATED,compresslevel=1) as dst:

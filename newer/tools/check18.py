@@ -2,7 +2,7 @@
 import re,sys,zipfile
 from lh import decode
 from pathlib import Path
-with zipfile.ZipFile(sys.argv[1] if len(sys.argv)>1 else 'test19/import.zip') as z:
+with zipfile.ZipFile(sys.argv[1] if len(sys.argv)>1 else 'test21/import.zip') as z:
  for name,letter in [('Mario','M'),('Luigi','L'),('Kinopio','K')]:
   b=decode(z.read('files/Object/'+name+'.arc.LH'))
   strings=set(re.findall(rb'[ -~]{4,}',b))

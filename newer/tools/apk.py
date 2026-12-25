@@ -9,7 +9,7 @@ src=Path('repo/android/app/src/main')
 build=Path('work/android')
 build.mkdir(exist_ok=True)
 lib=root/'b2/libmain.so'
-out=root/'test19'
+out=root/'test22'
 out.mkdir(exist_ok=True)
 def patch(f,old,new):
  s=f.read_text();assert s.count(old)==1,(f,old)
@@ -65,7 +65,7 @@ def prep():
  prepare(j,build,tool)
  os.chdir(build)
  tool(tools/'aapt2.exe','compile','--dir','res','-o','compiled.zip')
- tool(tools/'aapt2.exe','link','-I',android,'--manifest','manifest.xml','--min-sdk-version','28','--target-sdk-version','34','--version-code','19','--version-name','1.1.1-dds19','--rename-manifest-package','com.wither.nsmbw.rgdds.newer','--java','gen','-o','base.apk','compiled.zip')
+ tool(tools/'aapt2.exe','link','-I',android,'--manifest','manifest.xml','--min-sdk-version','28','--target-sdk-version','34','--version-code','22','--version-name','1.1.1-dds22','--rename-manifest-package','com.wither.nsmbw.rgdds.newer','--java','gen','-o','base.apk','compiled.zip')
  Path('sources.txt').write_text('\n'.join(p.as_posix() for d in ('java','gen') for p in Path(d).rglob('*.java')))
  tool('javac','-encoding','UTF-8','--release','17','-cp',android,'-d','classes','@sources.txt')
  tool('jar','cf','program.jar','-C','classes','.')
@@ -82,7 +82,10 @@ def finish():
   apk.write(root/'test05/ui.ddsfont','assets/lower/ui.ddsfont',compress_type=zipfile.ZIP_DEFLATED)
   for n in dex.namelist():
    if n.endswith('.dex'):apk.writestr(n,dex.read(n))
+  from home_card import add_card
+  add_card(apk, "NewerWii", "com.wither.nsmbw.rgdds.newer")
   for n in z.namelist():
+   if n.startswith('assets/girdenia/'):continue
    if n.startswith(('lib/','assets/')) and not n.endswith('/') and n!='assets/newer-module.properties':
     if n.endswith('/libmain.so'):apk.write('libmain.so',n)
     elif n.startswith('assets/runtime/'):
@@ -92,7 +95,7 @@ def finish():
      path,=(root/'b2').rglob(so)
      tool(root/'tools/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe','--strip-unneeded','-o',so,path)
      apk.write(so,n,compress_type=z.getinfo(n).compress_type)
- dest=out/'Newer-Wii-RGDDS-1.1.1-test19-unsigned.apk'
+ dest=out/'Newer-Wii-RGDDS-1.1.1-test22-unsigned.apk'
  tool(tools/'zipalign.exe','-f','-P','16','4','full.apk','unsigned.apk')
  shutil.copyfile('unsigned.apk',dest)
  tool(tools/'zipalign.exe','-c','-P','16','4',dest)

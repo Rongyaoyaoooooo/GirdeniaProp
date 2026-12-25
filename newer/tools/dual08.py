@@ -7,7 +7,7 @@ def prepare(j,build,tool):
  f=j/'GameActivity.java'
  s=f.read_text().replace('nativeSetBackground(false, false);  // the game carries on where it stopped','nativeSetBackground(false, false);\n            CourseScreen.start(this);').replace('protected void onPause() {','protected void onPause() {\n        CourseScreen.stop();').replace('public boolean dispatchKeyEvent(android.view.KeyEvent event) {','public boolean dispatchKeyEvent(android.view.KeyEvent event) {\n        if(CourseScreen.startKey(event))return true;')
  f.write_text(s.replace('catch(IOException | RuntimeException e) { Log.w("CourseScreen","World unavailable','catch(RuntimeException e) { Log.w("CourseScreen","World unavailable'))
- shutil.copyfile('tools/map08/WorldView.java',j/'WorldView.java')
+ shutil.copyfile(Path(__file__).parent/'map08/WorldView.java',j/'WorldView.java')
  f=j/'FileView.java'
  s=f.read_text().replace('229,229,229,443,443','348,348,348,443,443').replace('for(int i=0;i<X.length;i++) {','for(int i=0;i<X.length;i++) { if(i==3 || i==4)continue;').replace('if(Math.abs(x-X[i])','if(i!=3 && i!=4 && Math.abs(x-X[i])')
  f.write_text(s)
